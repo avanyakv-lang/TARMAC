@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import { LayoutGroup, motion } from 'framer-motion';
 import { NavLink, useLocation } from 'react-router-dom';
+import { useCivicSocket } from '../../lib/civicSocket.js';
 import { cn } from '../../lib/cn.js';
 
 const routes = [
@@ -13,7 +13,7 @@ const routes = [
 /** @param {{demoUser?: {label: string, initials: string}}} props */
 export function TopNav({ demoUser }) {
   const { pathname } = useLocation();
-  const connected = useLiveConnection();
+  const connected = useCivicSocket();
   const route = routes.find(({ to }) => to === pathname.replace(/\/$/, '') || to === pathname) ?? routes[0];
   const { label, initials } = demoUser ?? { label: route.role, initials: route.initials };
 
@@ -51,47 +51,4 @@ export function TopNav({ demoUser }) {
       </div>
     </header>
   );
-}
-
-function useLiveConnection() {
-  const [connected, setConnected] = useState(false);
-
-  useEffect(() => {
-    let socket;
-    let retry;
-    let disposed = false;
-    let delay = 1000;
-    const url = new URL('/ws', window.location.href);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-
-    function connect() {
-      socket = new WebSocket(url);
-      socket.onopen = () => {
-        delay = 1000;
-        setConnected(true);
-      };
-      socket.onclose = () => {
-        if (disposed) return;
-        setConnected(false);
-        retry = window.setTimeout(connect, delay);
-        delay = Math.min(delay * 2, 15000);
-      };
-    }
-
-    connect();
-    return () => {
-      disposed = true;
-      window.clearTimeout(retry);
-      socket.onopen = null;
-      socket.onclose = null;
-      // Let a pending handshake settle before closing to avoid interrupting it.
-      if (socket.readyState === WebSocket.CONNECTING) {
-        socket.onopen = () => socket.close();
-      } else {
-        socket.close();
-      }
-    };
-  }, []);
-
-  return connected;
 }

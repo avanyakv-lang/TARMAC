@@ -5,6 +5,7 @@ import { choice, HttpError, number, payload, requireThat } from '../utils/http.j
 const captureLabels = ['pothole', 'alligator_cracking', 'edge_break', 'waterlogging'];
 const maxImageBytes = 3 * 1024 * 1024;
 const liveAge = 15 * 60 * 1000;
+const offlineReportAge = 7 * 24 * 60 * 60 * 1000;
 const futureTolerance = 2 * 60 * 1000;
 const maxProofDistanceMeters = 60;
 export const minimumBackgroundConfidence = 80;
@@ -48,17 +49,17 @@ export function createVerificationService({
   }
 
   return {
-    async verifyCitizen(input, defectType) {
+    async verifyCitizen(input, defectType, { offlineQueued = false } = {}) {
       choice(defectType, 'defect_type', captureLabels);
-      const capture = validateCapture(input, clock(), 'report', { live: true });
+      const capture = validateCapture(input, clock(), 'report', { maxAge: offlineQueued ? offlineReportAge : liveAge, allowDemo: demoMode });
       const verification = await inspect('citizen', [capture], { defect_type: defectType });
       return { capture, verification };
     },
 
     async verifyProof(beforeInput, afterInput, site, { simulateFraud = false } = {}) {
       const now = clock();
-      const before = validateCapture(beforeInput, now, 'before', { site });
-      const after = validateCapture(afterInput, now, 'after', { site });
+      const before = validateCapture(beforeInput, now, 'before', { site, allowDemo: demoMode });
+      const after = validateCapture(afterInput, now, 'after', { site, allowDemo: demoMode });
       requireThat(Date.parse(after.captured_at) > Date.parse(before.captured_at), 422, 'After proof must be captured after before proof');
       requireThat(typeof simulateFraud === 'boolean', 400, 'simulateFraud must be boolean');
       requireThat(!simulateFraud || demoMode, 403, 'Fraud simulation is available in demo mode only');
@@ -80,14 +81,15 @@ export function createVerificationService({
     },
 
     async verifyWarranty(input, site) {
-      const capture = validateCapture(input, clock(), 'warranty', { live: true, site });
+      const capture = validateCapture(input, clock(), 'warranty', { maxAge: liveAge, site, allowDemo: demoMode });
       return { capture, verification: await inspect('warranty', [capture]) };
     },
   };
 }
 
-function validateCapture(input, now, label, { live = false, site } = {}) {
+function validateCapture(input, now, label, { maxAge = Infinity, site, allowDemo } = {}) {
   const value = payload(input);
+  requireThat(allowDemo || (value.simulated !== true && value.demo_location !== true), 403, 'Simulated captures and locations require demo mode');
   requireThat(value.camera_locked === true || value.capture_source === 'camera', 400, label + ' requires a camera capture');
   const lat = number(value.lat, label + '.lat', { min: -90, max: 90 });
   const lng = number(value.lng, label + '.lng', { min: -180, max: 180 });
@@ -95,7 +97,7 @@ function validateCapture(input, now, label, { live = false, site } = {}) {
   requireThat(typeof value.captured_at === 'string' && value.captured_at.includes('T'), 400, label + '.captured_at must be an ISO timestamp');
   const timestamp = Date.parse(value.captured_at);
   const age = now.getTime() - timestamp;
-  requireThat(Number.isFinite(timestamp) && age >= -futureTolerance && (!live || age <= liveAge), 422, label + ' capture timestamp is outside its allowed window');
+  requireThat(Number.isFinite(timestamp) && age >= -futureTolerance && age <= maxAge, 422, label + ' capture timestamp is outside its allowed window');
   if (site) {
     requireThat(haversineMeters(lat, lng, site.center_lat, site.center_lng) <= maxProofDistanceMeters,
       422, label + ' capture must be within 60 metres of the work site');

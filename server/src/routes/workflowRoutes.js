@@ -27,7 +27,8 @@ export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode
     requireThat(body.road_name === undefined || typeof body.road_name === 'string'
       && body.road_name.trim().length > 0 && body.road_name.length <= 140 && !/[\x00-\x1f]/.test(body.road_name), 400, 'road_name is invalid');
 
-    const { capture, verification } = await vision.verifyCitizen(body.capture ?? body, body.defect_type);
+    requireThat(body.offline_queued === undefined || typeof body.offline_queued === 'boolean', 400, 'offline_queued must be boolean');
+    const { capture, verification } = await vision.verifyCitizen(body.capture ?? body, body.defect_type, { offlineQueued: body.offline_queued });
     requireThat(!verification.spam_filtered && verification.defects_remaining.includes(body.defect_type),
       422, 'Image failed road-defect verification', verification);
     const result = await submitReport(store, {

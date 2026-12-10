@@ -1,0 +1,29 @@
+@media (prefers-reduced-motion: no-preference) {
+  .citizen-audit-ready { animation: citizen-audit-glow 3.1s ease-in-out infinite; }
+}
+
+@keyframes citizen-audit-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(6 182 212 / 0.12); }
+  55% { box-shadow: 0 0 0 5px rgb(16 185 129 / 0.15); }
+}
+
+.citizen-report-card {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(219 234 254 / 0.96), transparent 65%),
+    radial-gradient(ellipse at 90% 100%, rgb(204 251 241 / 0.7), transparent 60%),
+    white;
+}
+
+.citizen-portal:lang(kn) {
+  font-family: 'Noto Sans Kannada', 'Nirmala UI', 'Tunga', sans-serif;
+}
+
+.citizen-portal:lang(kn) h1,
+.citizen-portal:lang(kn) h2,
+.citizen-dialog:lang(kn) h2 { letter-spacing: -0.024em; line-height: 1.27; }
+
+.citizen-dialog { overscroll-behavior: contain; }
+
+.citizen-dialog:lang(kn) {
+  font-family: 'Noto Sans Kannada', 'Nirmala UI', 'Tunga', sans-serif;
+}
