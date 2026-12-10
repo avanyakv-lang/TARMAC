@@ -1,0 +1,144 @@
+import { Router } from 'express';
+import { placeBid } from '../services/biddingService.js';
+import { submitReport } from '../services/clusterService.js';
+import { slaEvent, timeWarp } from '../services/slaService.js';
+import {
+  approveCompletion, approveTender, awardTender, proofSite, submitProof,
+  warrantyCheckIn, warrantyContext, withWorkflow,
+} from '../services/tenderWorkflow.js';
+import { choice, found, number, payload, recordId, requireThat } from '../utils/http.js';
+
+export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode }) {
+  const router = Router();
+  const govt = auth.roles('govt');
+  const citizen = auth.roles('citizen');
+  const contractor = auth.roles('contractor');
+  const mutate = (operation) => withWorkflow(store, operation);
+
+  router.post('/auth/demo-login', auth.demoLogin);
+
+  router.post('/reports', citizen, async (req, res) => {
+    const body = payload(req.body);
+    const id = body.id === undefined ? undefined : recordId(body.id, 'Report ID');
+    const estimatedArea = number(body.estimated_area_m2, 'estimated_area_m2', { min: 0.01, max: 1000000 });
+    const severity = choice(body.severity, 'severity', ['low', 'medium', 'high']);
+    const elevation = choice(body.elevation_type ?? 'ground', 'elevation_type', ['ground', 'flyover', 'underpass']);
+    const bearing = body.bearing === undefined ? undefined : number(body.bearing, 'bearing', { max: 359.99999999999994 });
+    requireThat(body.road_name === undefined || typeof body.road_name === 'string'
+      && body.road_name.trim().length > 0 && body.road_name.length <= 140 && !/[\x00-\x1f]/.test(body.road_name), 400, 'road_name is invalid');
+
+    const { capture, verification } = await vision.verifyCitizen(body.capture ?? body, body.defect_type);
+    requireThat(!verification.spam_filtered && verification.defects_remaining.includes(body.defect_type),
+      422, 'Image failed road-defect verification', verification);
+    const result = await submitReport(store, {
+      id, user_id: req.user.id, lat: capture.lat, lng: capture.lng, bearing,
+      elevation_type: elevation, image_data_url: capture.image_data_url,
+      defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea, road_name: body.road_name?.trim(),
+    });
+    if (!result.duplicate) {
+      broadcast('REPORT_CREATED', { report_id: result.report.id, cluster_id: result.cluster.id, ward_name: result.report.ward_name });
+      broadcast('CLUSTER_UPDATED', {
+        cluster_id: result.cluster.id, status: result.cluster.status, report_count: result.cluster.report_count,
+        priority: result.cluster.priority, corridor_escalated: result.cluster.corridor_escalated,
+      });
+    }
+    res.status(result.duplicate ? 200 : 201).json({ ...result, verification });
+  });
+
+  router.post('/clusters/:id/analyze', govt, async (req, res) => {
+    const id = recordId(req.params.id, 'Cluster ID');
+    const snapshot = await store.transaction(async (tx) => {
+      const cluster = await found(tx, 'clusters', id, 'Cluster');
+      requireThat(cluster.status !== 'closed', 409, 'Closed clusters cannot be analyzed');
+      const reports = await tx.list('reports', { cluster_id: id });
+      requireThat(reports.length > 0, 409, 'The cluster has no reports to analyze');
+      return { cluster, reports };
+    });
+    const brief = await agnes.generateEngineeringBrief(snapshot);
+    await mutate(async (tx) => {
+      const latest = await found(tx, 'clusters', id, 'Cluster');
+      requireThat(latest.status === snapshot.cluster.status && latest.priority === snapshot.cluster.priority
+        && latest.report_count === snapshot.cluster.report_count, 409, 'Cluster changed during analysis. Request a new brief');
+      await tx.update('clusters', id, { ai_brief: { ...brief, analyzed_report_count: latest.report_count } });
+    });
+    res.json(brief);
+  });
+
+  router.post('/clusters/:id/approve-tender', govt, async (req, res) => {
+    const id = recordId(req.params.id, 'Cluster ID');
+    const result = await mutate((tx) => approveTender(tx, id));
+    if (!result.duplicate) broadcast('TENDER_APPROVED', { tender_id: result.tender.id, cluster_id: id, status: result.tender.status });
+    res.status(result.duplicate ? 200 : 201).json(result);
+  });
+
+  router.post('/tenders/:id/bid', contractor, async (req, res) => {
+    const id = recordId(req.params.id, 'Tender ID');
+    const body = payload(req.body);
+    const result = await mutate((tx) => placeBid(tx, id, req.user.id, body));
+    if (!result.duplicate) {
+      broadcast('BID_PLACED', { tender_id: id, bid_id: result.bid.id, total_bids: result.bids.length, low_ball_warning: result.bid.low_ball_warning });
+    }
+    res.status(result.duplicate ? 200 : 201).json(result);
+  });
+
+  router.post('/tenders/:id/award', govt, async (req, res) => {
+    const id = recordId(req.params.id, 'Tender ID');
+    const body = payload(req.body);
+    const result = await mutate((tx) => awardTender(tx, id, recordId(body.bid_id, 'Bid ID')));
+    if (!result.duplicate) emitEscrow(broadcast, id, result.milestones.find(({ stage }) => stage === 'mobilization_30'));
+    res.json(result);
+  });
+
+  router.post('/tenders/:id/submit-proof', contractor, async (req, res) => {
+    const id = recordId(req.params.id, 'Tender ID');
+    const body = payload(req.body);
+    const site = await store.transaction((tx) => proofSite(tx, id, req.user.id));
+    const evidence = await vision.verifyProof(body.before, body.after, site, { simulateFraud: body.simulateFraud });
+    res.json(await mutate((tx) => submitProof(tx, id, req.user.id, evidence)));
+  });
+
+  router.post('/tenders/:id/approve-completion', govt, async (req, res) => {
+    const id = recordId(req.params.id, 'Tender ID');
+    const result = await mutate((tx) => approveCompletion(tx, id, { demoMode }));
+    if (!result.duplicate) emitEscrow(broadcast, id, result.milestone);
+    res.json(result);
+  });
+
+  router.post('/tenders/:id/warranty-checkin', citizen, async (req, res) => {
+    const id = recordId(req.params.id, 'Tender ID');
+    const context = await store.transaction((tx) => warrantyContext(tx, id));
+    if (context.duplicate) return res.json({ tender: context.tender, milestone: context.warranty, released: true, duplicate: true });
+
+    const body = payload(req.body);
+    const evidence = await vision.verifyWarranty(body.capture ?? body, context.site);
+    const result = await mutate((tx) => warrantyCheckIn(tx, id, evidence));
+    if (!result.duplicate) {
+      if (result.released) emitEscrow(broadcast, id, result.milestone);
+      else broadcast('WARRANTY_TRIGGERED', { tender_id: id, reason: 'defects_remaining' });
+    }
+    return res.json(result);
+  });
+
+  router.post('/demo/time-warp', govt, async (req, res) => {
+    requireThat(demoMode, 404, 'Route not found');
+    const body = payload(req.body);
+    const action = choice(body.action, 'action', ['breach_sla', 'jump_day_50']);
+    const clusterId = body.clusterId == null ? undefined : recordId(body.clusterId, 'Cluster ID');
+    const tenderId = body.tenderId == null ? undefined : recordId(body.tenderId, 'Tender ID');
+    const result = await mutate((tx) => timeWarp(tx, { action, clusterId, tenderId }));
+    if (!result.duplicate) {
+      if (action === 'breach_sla') broadcast('SLA_ESCALATED', slaEvent(result.cluster, result.simulated_now));
+      else broadcast('WARRANTY_TRIGGERED', { tender_id: result.tender.id, reason: 'day50_ready' });
+    }
+    res.json(result);
+  });
+  return router;
+}
+
+function emitEscrow(broadcast, tenderId, milestone) {
+  broadcast('ESCROW_RELEASED', {
+    tender_id: tenderId, milestone_id: milestone.id, stage: milestone.stage,
+    percentage: milestone.percentage, amount_inr: milestone.amount_inr,
+    razorpay_payout_id: milestone.razorpay_payout_id,
+  });
+}

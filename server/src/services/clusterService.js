@@ -1,17 +1,17 @@
 import { newRow } from '../db/ledger.js';
-import { DEMO_CITIZEN_ID } from '../db/reference.js';
+import { DEMO_CITIZEN_ID, scheduledDate } from '../db/reference.js';
 
 export const CLUSTER_RADIUS_METERS = 40;
 const RESURFACING_SCOPE = 'Full Road Resurfacing';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const severityRank = { low: 0, medium: 1, high: 2 };
-const bengaluruDate = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-});
 
 /** Persists a report and its cluster changes in one transaction. Pass an ID for safe retries. */
 export function submitReport(store, input) {
-  return store.transaction((tx) => attachReport(tx, input));
+  return store.transaction(async (tx) => {
+    await tx.lockWorkflow();
+    return attachReport(tx, input);
+  });
 }
 
 /** Transaction-scoped form used by atomic seed initialization. */
@@ -33,7 +33,7 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
   const submitted = await tx.get('reports', report.id);
   if (submitted) {
     const retryKeys = ['user_id', 'lat', 'lng', 'elevation_type', 'defect_type', 'severity', 'estimated_area_m2', 'bearing', 'image_data_url'];
-    if (retryKeys.some((key) => submitted[key] !== report[key])) throw new Error('Report ID is already in use');
+    if (retryKeys.some((key) => submitted[key] !== report[key])) throw Object.assign(new Error('Report ID is already in use'), { code: 'REPORT_ID_CONFLICT' });
     if (!submitted.cluster_id) throw new Error('Existing report has no cluster attachment');
     return { report: submitted, cluster: await tx.get('clusters', submitted.cluster_id), duplicate: true };
   }
@@ -105,12 +105,10 @@ async function intersectingConflict(tx, report, center) {
   if (!zone) return null;
 
   const demoCitizen = await tx.get('users', DEMO_CITIZEN_ID);
-  const demoEpoch = Date.parse(demoCitizen?.created_at ?? tx.now);
-  const scheduled = new Date(demoEpoch + zone.schedule_offset_days * DAY_MS);
   return {
     agency: zone.agency,
     work_type: zone.work_type,
-    scheduled_date: bengaluruDate.format(scheduled),
+    scheduled_date: scheduledDate(demoCitizen?.created_at ?? tx.now, zone.schedule_offset_days),
     advice: zone.advice,
   };
 }

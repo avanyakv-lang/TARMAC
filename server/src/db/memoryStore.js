@@ -74,6 +74,7 @@ function memoryTransaction(data, now) {
     now,
     changed: () => changed,
     async lockSeed() {},
+    async lockWorkflow() {},
     async lockClustering() {},
     async get(table, id) {
       fieldsFor(table);

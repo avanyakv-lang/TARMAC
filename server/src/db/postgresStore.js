@@ -57,6 +57,7 @@ function postgresTransaction(client, now) {
   return {
     now,
     lockSeed: () => lock(client, 1),
+    lockWorkflow: () => lock(client, 2),
     lockClustering: (elevation) => lock(client, elevationLocks[elevation]),
     async get(table, id) {
       const columns = projection(table);

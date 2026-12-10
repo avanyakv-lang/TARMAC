@@ -111,6 +111,7 @@ export const ledger = {
     after_image_url: optional(text),
     bg_match_confidence: optional(decimal(0, 1, 4)),
     defects_detected: optional(json),
+    proof_verification: optional(json),
     day50_ready: flag,
     day50_citizen_photo: optional(text),
     day50_verified: flag,
@@ -169,7 +170,7 @@ export function presentRow(table, row) {
   if (!row) return null;
   const fields = fieldsFor(table);
   const record = Object.fromEntries(Object.entries(fields).map(([name, field]) => {
-    const value = row[name];
+    const value = row[name] ?? null;
     if (value != null && field.kind === 'number') return [name, Number(value)];
     if (value instanceof Date) return [name, value.toISOString()];
     return [name, value];

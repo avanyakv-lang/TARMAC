@@ -1,0 +1,177 @@
+import { readFileSync } from 'node:fs';
+import { Router } from 'express';
+import { isCorridorTender, exposeBid } from '../services/biddingService.js';
+import { warrantyWindow } from '../services/tenderWorkflow.js';
+import { DEMO_CITIZEN_ID, scheduledDate } from '../db/reference.js';
+import { choice, found, recordId } from '../utils/http.js';
+
+const geo = (filename) => JSON.parse(readFileSync(new URL('../data/' + filename, import.meta.url), 'utf8'));
+const wardLayer = geo('bbmpWards.geojson');
+const utilityLayer = geo('digOnceZones.geojson');
+const dayMs = 86400000;
+const wardDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export function readRoutes({ store }) {
+  const router = Router();
+
+  router.get('/geo/wards', (_req, res) => res.type('application/geo+json').send(wardLayer));
+  router.get('/geo/dig-once', async (_req, res) => {
+    const epoch = (await store.get('users', DEMO_CITIZEN_ID))?.created_at ?? new Date().toISOString();
+    res.type('application/geo+json').send({
+      ...utilityLayer,
+      features: utilityLayer.features.map((feature) => ({
+        ...feature,
+        properties: { ...feature.properties, scheduled_date: scheduledDate(epoch, feature.properties.schedule_offset_days) },
+      })),
+    });
+  });
+
+  router.get('/dashboard/stats', async (_req, res) => {
+    res.json(await store.transaction(dashboard));
+  });
+
+  router.get('/clusters', async (req, res) => {
+    const { status, ward } = req.query;
+    const filters = {};
+    if (status !== undefined) filters.status = choice(status, 'status', ['pending_review', 'tender_open', 'in_progress', 'warranty_hold', 'closed']);
+    if (ward !== undefined) filters.ward_name = choice(ward, 'ward', wardLayer.features.map(({ properties }) => properties.ward_name));
+    const clusters = await store.transaction(async (tx) => {
+      const rows = await tx.list('clusters', filters);
+      const reports = grouped(await tx.list('reports'), 'cluster_id');
+      const tenders = grouped(await tx.list('tenders'), 'cluster_id');
+      const bids = grouped(await tx.list('bids'), 'tender_id');
+      const milestones = grouped(await tx.list('milestones'), 'tender_id');
+      return rows.map((cluster) => {
+        const [tender] = tenders.get(cluster.id) ?? [];
+        return clusterRecord(cluster, reports.get(cluster.id) ?? [], tender,
+          bids.get(tender?.id) ?? [], milestones.get(tender?.id) ?? []);
+      });
+    });
+    res.json(clusters);
+  });
+
+  router.get('/clusters/:id', async (req, res) => {
+    const id = recordId(req.params.id, 'Cluster ID');
+    const detail = await store.transaction(async (tx) => {
+      const cluster = await found(tx, 'clusters', id, 'Cluster');
+      const reports = await tx.list('reports', { cluster_id: id });
+      const [tender] = await tx.list('tenders', { cluster_id: id });
+      const bids = tender ? await tx.list('bids', { tender_id: tender.id }) : [];
+      const milestones = tender ? await tx.list('milestones', { tender_id: tender.id }) : [];
+      return clusterRecord(cluster, reports, tender, bids, milestones);
+    });
+    res.json(detail);
+  });
+
+  router.get('/tenders', async (req, res) => {
+    const { type, starter, corridor, status } = req.query;
+    const filters = {};
+    if (status !== undefined) filters.status = choice(status, 'status', ['open', 'awarded', 'proof_submitted', 'warranty_hold', 'completed']);
+    const mode = type === undefined ? undefined : choice(type, 'type', ['starter', 'corridor', 'standard']);
+    const starterFilter = starter === undefined ? undefined : choice(starter, 'starter', ['true', 'false']) === 'true';
+    const corridorFilter = corridor === undefined ? undefined : choice(corridor, 'corridor', ['true', 'false']) === 'true';
+    const tenders = (await store.list('tenders', filters)).map(tenderRecord)
+      .filter((tender) => starterFilter === undefined || tender.is_starter_tier === starterFilter)
+      .filter((tender) => corridorFilter === undefined || tender.is_corridor_resurfacing === corridorFilter)
+      .filter((tender) => !mode || (mode === 'starter' && tender.is_starter_tier)
+        || (mode === 'corridor' && tender.is_corridor_resurfacing)
+        || (mode === 'standard' && !tender.is_corridor_resurfacing && !tender.is_starter_tier));
+    res.json(tenders);
+  });
+  return router;
+}
+
+function clusterRecord(cluster, reports, tender, bids, milestones) {
+  const ranked = tender ? bids.map((bid) => exposeBid(tender, bid)) : [];
+  const completion = milestones.find(({ stage }) => stage === 'completion_50');
+  const brief = cluster.ai_brief ? { ...cluster.ai_brief } : null;
+  if (brief) delete brief.analyzed_report_count;
+  const escrowStages = ['mobilization_30', 'completion_50', 'warranty_20'];
+  return {
+    ...cluster, ai_brief: brief, reports, tender: tender ? tenderRecord(tender) : null,
+    ranked_bids: ranked, milestones: [...milestones].sort((a, b) => escrowStages.indexOf(a.stage) - escrowStages.indexOf(b.stage)),
+    warranty: warrantyWindow(completion),
+    sla_escalated_to: cluster.sla_escalated ? 'Zonal Commissioner' : null,
+  };
+}
+
+function tenderRecord(tender) {
+  return { ...tender, is_corridor_resurfacing: isCorridorTender(tender) };
+}
+
+function grouped(rows, key) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!groups.has(row[key])) groups.set(row[key], []);
+    groups.get(row[key]).push(row);
+  }
+  return groups;
+}
+
+async function dashboard(tx) {
+  const reports = await tx.list('reports');
+  const clusters = await tx.list('clusters');
+  const tenders = await tx.list('tenders');
+  const milestones = await tx.list('milestones');
+  const completions = milestones.filter(({ stage, status, released_at }) => stage === 'completion_50' && status === 'released' && released_at);
+  const byCluster = new Map(clusters.map((cluster) => [cluster.id, cluster]));
+  const byTender = new Map(tenders.map((tender) => [tender.id, tender]));
+  const wardBreakdown = new Map();
+
+  function wardEntry(name) {
+    const wardName = name ?? 'Unassigned';
+    if (!wardBreakdown.has(wardName)) {
+      wardBreakdown.set(wardName, { ward_name: wardName, reports: 0, active_clusters: 0, verified_repairs: 0 });
+    }
+    return wardBreakdown.get(wardName);
+  }
+  for (const report of reports) wardEntry(report.ward_name).reports += 1;
+  for (const cluster of clusters) if (cluster.status !== 'closed') wardEntry(cluster.ward_name).active_clusters += 1;
+  for (const completion of completions) {
+    const cluster = byCluster.get(byTender.get(completion.tender_id)?.cluster_id);
+    wardEntry(cluster?.ward_name).verified_repairs += 1;
+  }
+
+  const since = Date.parse(tx.now);
+  const reportDates = countDates(reports, 'created_at');
+  const completionDates = countDates(completions, 'released_at');
+  const clusterDates = countDates(clusters, 'created_at');
+  const trend = Array.from({ length: 30 }, (_, index) => {
+    const date = wardDate.format(new Date(since - (29 - index) * dayMs));
+    const known = datesThrough(clusterDates, date);
+    const completed = datesThrough(completionDates, date);
+    return {
+      date, reports: reportDates.get(date) ?? 0, repairs_completed: completionDates.get(date) ?? 0,
+      road_health_score: known === 0 ? 0 : Math.min(100, Math.round(100 * completed / known)),
+    };
+  });
+  return {
+    kpis: {
+      total_reports: reports.length,
+      active_clusters: clusters.filter(({ status }) => status !== 'closed').length,
+      open_tenders: tenders.filter(({ status }) => status === 'open').length,
+      repairs_in_progress: clusters.filter(({ status }) => status === 'in_progress').length,
+      verified_repairs: completions.length,
+      sla_escalations: clusters.filter(({ sla_escalated }) => sla_escalated).length,
+    },
+    road_health_trend: trend,
+    ward_breakdown: [...wardBreakdown.values()].sort((a, b) => a.ward_name.localeCompare(b.ward_name)),
+  };
+}
+
+function countDates(rows, field) {
+  const counts = new Map();
+  for (const row of rows) {
+    const key = wardDate.format(new Date(row[field]));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function datesThrough(counts, date) {
+  let total = 0;
+  for (const [day, count] of counts) if (day <= date) total += count;
+  return total;
+}

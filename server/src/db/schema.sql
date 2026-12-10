@@ -123,12 +123,15 @@ CREATE TABLE IF NOT EXISTS milestones (
   after_image_url text,
   bg_match_confidence numeric(5,4) CHECK (bg_match_confidence BETWEEN 0 AND 1),
   defects_detected jsonb,
+  proof_verification jsonb,
   day50_ready boolean NOT NULL DEFAULT false,
   day50_citizen_photo text,
   day50_verified boolean NOT NULL DEFAULT false,
   released_at timestamptz,
   UNIQUE (tender_id, stage)
 );
+
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS proof_verification jsonb;
 
 CREATE INDEX IF NOT EXISTS reports_geom_gist ON reports USING gist (geom);
 CREATE INDEX IF NOT EXISTS clusters_geom_gist ON clusters USING gist (geom) WHERE status <> 'closed';
