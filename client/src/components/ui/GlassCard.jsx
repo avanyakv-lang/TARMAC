@@ -3,8 +3,8 @@ import { cn } from '../../lib/cn.js';
 const variants = {
   default: '',
   ai: 'ai-glow-border',
-  danger: 'border-hazard-crimson/30',
-  success: 'border-signal-emerald/30',
+  danger: '!border-rose-200',
+  success: '!border-emerald-200',
 };
 
 /**
@@ -17,8 +17,8 @@ const variants = {
 export function GlassCard({ variant = 'default', hover = false, sheen = false, className, children, ...props }) {
   return (
     <section
-      className={cn('glass-panel relative isolate rounded-2xl', variants[variant],
-        hover && 'motion-safe:transition hover:border-white/20 motion-safe:hover:-translate-y-0.5 hover:shadow-xl',
+      className={cn('glass-panel relative isolate min-w-0 rounded-3xl', variants[variant],
+        hover && 'motion-safe:transition motion-safe:hover:-translate-y-0.5 hover:shadow-xl',
         className)}
       {...props}
     >

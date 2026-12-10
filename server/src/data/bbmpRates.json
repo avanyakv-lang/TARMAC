@@ -1,0 +1,9 @@
+{
+  "currency": "INR",
+  "basis": "Project-provided demo schedule based on Karnataka PWD / BBMP rate categories. Values are illustrative and require verification before procurement.",
+  "cold_mix_patch": 620,
+  "hot_mix_dense_bituminous": 1150,
+  "full_road_resurfacing": 1850,
+  "sub_base_stabilization": 480,
+  "mobilization_overhead_pct": 8
+}

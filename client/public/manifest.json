@@ -4,8 +4,8 @@
   "short_name": "TARMAC",
   "start_url": "/",
   "scope": "/",
-  "background_color": "#070B14",
-  "theme_color": "#090D16",
+  "background_color": "#F5F5F7",
+  "theme_color": "#F5F5F7",
   "display": "standalone",
   "icons": [
     {

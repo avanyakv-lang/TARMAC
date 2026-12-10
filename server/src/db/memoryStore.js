@@ -1,0 +1,143 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { haversineMeters, pointInPolygon, pointIntersectsPolygon } from '../utils/geo.js';
+import { changesFor, criteriaFor, fieldsFor, ledger, newRow, presentRow, toRecordId, validateRecord } from './ledger.js';
+import { digOnceZones, wards } from './reference.js';
+
+export async function openMemoryStore({ file, clock }) {
+  let data = Object.fromEntries(Object.keys(ledger).map((table) => [table, {}]));
+  if (file) {
+    try {
+      data = JSON.parse(await readFile(file, 'utf8'));
+      for (const table of Object.keys(ledger)) {
+        if (!data[table] || typeof data[table] !== 'object' || Array.isArray(data[table])) {
+          throw new Error('Invalid mock ledger table: ' + table);
+        }
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  let tail = Promise.resolve();
+
+  return {
+    mode: 'mock',
+    transaction(operation) {
+      const job = tail.then(async () => {
+        const draft = structuredClone(data);
+        const tx = memoryTransaction(draft, clock().toISOString());
+        const result = await operation(tx);
+        if (tx.changed()) {
+          if (file) await save(file, draft);
+          data = structuredClone(draft);
+        }
+        return result;
+      });
+      tail = job.catch(() => {});
+      return job;
+    },
+    async close() {
+      await tail;
+    },
+  };
+}
+
+function memoryTransaction(data, now) {
+  let changed = false;
+
+  function write(table, row) {
+    validateRecord(table, row);
+    for (const [name, field] of Object.entries(fieldsFor(table))) {
+      if (field.references && row[name] !== null && !data[field.references][row[name]]) {
+        throw Object.assign(new Error(table + '.' + name + ' references a missing record'), { code: '23503' });
+      }
+    }
+    const winningBid = table === 'tenders' && row.winning_bid_id ? data.bids[row.winning_bid_id] : null;
+    const movedWinningBid = table === 'bids' && data.bids[row.id]?.tender_id !== row.tender_id
+      && Object.values(data.tenders).some((tender) => tender.winning_bid_id === row.id && tender.id !== row.tender_id);
+    if ((winningBid && winningBid.tender_id !== row.id) || movedWinningBid) {
+      throw Object.assign(new Error('Winning bid must belong to the same tender'), { code: '23503' });
+    }
+
+    const uniqueBy = { users: ['email'], bids: ['tender_id', 'contractor_id'], milestones: ['tender_id', 'stage'] }[table];
+    if (uniqueBy && Object.values(data[table]).some((existing) =>
+      existing.id !== row.id && uniqueBy.every((name) => existing[name] === row[name]))) {
+      throw Object.assign(new Error('Duplicate record in ' + table), { code: '23505' });
+    }
+    data[table][row.id] = row;
+    changed = true;
+    return output(table, row);
+  }
+
+  return {
+    now,
+    changed: () => changed,
+    async lockSeed() {},
+    async lockClustering() {},
+    async get(table, id) {
+      fieldsFor(table);
+      return output(table, data[table][toRecordId(id)]);
+    },
+    async list(table, criteria = {}) {
+      const filters = Object.entries(criteriaFor(table, criteria));
+      return Object.values(data[table])
+        .map((row) => output(table, row))
+        .filter((row) => filters.every(([key, value]) => row[key] === value))
+        .sort((a, b) => compareRows(table, a, b));
+    },
+    async insert(table, values) {
+      const row = newRow(table, values, now);
+      if (data[table][row.id]) throw Object.assign(new Error('Duplicate record ID'), { code: '23505' });
+      return write(table, row);
+    },
+    async update(table, id, values) {
+      const patch = changesFor(table, values);
+      const row = data[table][toRecordId(id)];
+      return row ? write(table, { ...row, ...patch }) : null;
+    },
+    async findNearestCluster(lat, lng, elevation, radius) {
+      const nearest = Object.values(data.clusters)
+        .filter((row) => row.elevation_type === elevation && row.status !== 'closed')
+        .map((row) => ({ row, distance: haversineMeters(lat, lng, row.center_lat, row.center_lng) }))
+        .filter(({ distance }) => distance <= radius)
+        .sort((a, b) => a.distance - b.distance || compare(a.row.id, b.row.id))[0];
+      return output('clusters', nearest?.row);
+    },
+    async lookupWard(lat, lng) {
+      const feature = wards.find((ward) => pointInPolygon([lng, lat], ward));
+      return feature ? structuredClone(feature.properties) : null;
+    },
+    async lookupDigOnce(lat, lng) {
+      const feature = digOnceZones.find((zone) => pointIntersectsPolygon([lng, lat], zone));
+      return feature ? structuredClone(feature.properties) : null;
+    },
+  };
+}
+
+function compareRows(table, a, b) {
+  if (table === 'bids') {
+    const rank = compare(b.composite_score ?? -1, a.composite_score ?? -1);
+    if (rank) return rank;
+  }
+  return compare(a.created_at ?? '', b.created_at ?? '') || compare(a.id, b.id);
+}
+
+function compare(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function output(table, row) {
+  return row ? presentRow(table, structuredClone(row)) : null;
+}
+
+async function save(path, data) {
+  await mkdir(dirname(path), { recursive: true });
+  const pending = path + '.' + randomUUID() + '.tmp';
+  try {
+    await writeFile(pending, JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
+    await rename(pending, path);
+  } finally {
+    await rm(pending, { force: true });
+  }
+}

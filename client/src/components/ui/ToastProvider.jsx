@@ -4,9 +4,9 @@ import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
 const tones = {
-  info: [Info, 'text-cyan-300'],
-  success: [CircleCheck, 'text-emerald-300'],
-  error: [CircleAlert, 'text-red-300'],
+  info: [Info, 'bg-blue-50 text-blue-800'],
+  success: [CircleCheck, 'bg-emerald-50 text-emerald-800'],
+  error: [CircleAlert, 'bg-rose-50 text-rose-800'],
 };
 
 /** @typedef {{title: string, message?: string, tone?: keyof typeof tones, duration?: number}} Toast */
@@ -40,7 +40,9 @@ export function ToastProvider({ children }) {
 }
 
 function ToastItem({ toast, dismiss }) {
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
   const [Icon, color] = tones[toast.tone] ?? tones.info;
 
   useEffect(() => {
@@ -55,20 +57,20 @@ function ToastItem({ toast, dismiss }) {
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
-      className="glass-panel pointer-events-auto flex w-full items-start gap-3 rounded-xl p-4 shadow-xl"
+      className="frosted-chrome pointer-events-auto flex w-full items-start gap-3 rounded-3xl p-4 text-ink"
     >
-      <Icon size={18} aria-hidden="true" className={color} />
+      <span className={`grid size-9 shrink-0 place-items-center rounded-full ${color}`}><Icon size={18} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1" role={toast.tone === 'error' ? 'alert' : 'status'}>
         <p className="break-words text-sm font-bold">{toast.title}</p>
-        {toast.message && <p className="mt-1 break-words text-xs leading-relaxed text-slate-300">{toast.message}</p>}
+        {toast.message && <p className="mt-1 break-words text-xs leading-relaxed text-slate-600">{toast.message}</p>}
       </div>
-      <button type="button" aria-label="Dismiss notification" onClick={() => dismiss(toast.id)} className="rounded p-1 text-slate-400 hover:text-white">
+      <button type="button" aria-label="Dismiss notification" onClick={() => dismiss(toast.id)} className="grid size-9 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100">
         <X size={16} />
       </button>
     </motion.div>

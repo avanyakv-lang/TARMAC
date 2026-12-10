@@ -1,31 +1,38 @@
 import { motion } from 'framer-motion';
 import { LoaderCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { cn } from '../../lib/cn.js';
 
-const variants = {
-  primary: 'border-cyan-300/40 bg-cyan-300 text-canvas shadow-[0_0_24px_rgba(6,182,212,0.17)] hover:bg-cyan-200',
-  secondary: 'border-white/10 bg-white/[0.06] text-slate-100 hover:border-white/20 hover:bg-white/10',
-  ghost: 'border-transparent text-slate-300 hover:bg-white/[0.06] hover:text-white',
-  danger: 'border-hazard-crimson/30 bg-hazard-crimson/15 text-red-200 hover:bg-hazard-crimson/25',
+const styles = {
+  primary: 'border-ink bg-ink text-white shadow-sm hover:bg-slate-800',
+  secondary: 'border-slate-200 bg-white/80 text-ink shadow-sm hover:border-slate-300 hover:bg-white',
+  ghost: 'border-transparent text-blue-800 hover:bg-blue-50',
+  danger: 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100',
 };
+
+const MotionLink = motion.create(Link);
 
 /**
  * @param {import('framer-motion').HTMLMotionProps<'button'> & {
- *   variant?: keyof typeof variants, loading?: boolean
+ *   variant?: keyof typeof styles, loading?: boolean,
+ *   to?: import('react-router-dom').To
  * }} props
  */
-export function GlowButton({ variant = 'primary', loading = false, disabled = false, type = 'button', className, children, ...props }) {
+export function GlowButton({ variant = 'primary', loading = false, disabled = false, type = 'button', className, children, to, ...props }) {
   const unavailable = disabled || loading;
+  const common = {
+    whileHover: unavailable ? undefined : { scale: 1.02 },
+    whileTap: unavailable ? undefined : { scale: 0.98 },
+    transition: { type: 'spring', stiffness: 420, damping: 28 },
+    className: cn('inline-flex min-h-11 w-fit max-w-full items-center justify-center gap-2 rounded-full border px-4 py-2 text-center text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60', styles[variant], className),
+  };
+
+  if (to && !unavailable) {
+    return <MotionLink {...props} {...common} to={to}>{children}</MotionLink>;
+  }
+
   return (
-    <motion.button
-      {...props}
-      type={type}
-      disabled={unavailable}
-      aria-busy={loading || undefined}
-      whileTap={unavailable ? undefined : { scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-      className={cn('inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60', variants[variant], className)}
-    >
+    <motion.button {...props} {...common} type={type} disabled={unavailable} aria-busy={loading || undefined}>
       {loading && <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
       {children}
     </motion.button>

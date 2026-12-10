@@ -1,0 +1,78 @@
+{
+  "type": "FeatureCollection",
+  "description": "Demonstration utility corridors. Dates are relative to the demo ledger’s first seed timestamp.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "agency": "BWSSB",
+        "work_type": "Cauvery Water Pipeline upgrade",
+        "schedule_offset_days": 11,
+        "advice": "Coordinate the 80ft Road repair with BWSSB and schedule permanent resurfacing after the pipeline trench is reinstated."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.6234,
+              12.9349
+            ],
+            [
+              77.6285,
+              12.9351
+            ],
+            [
+              77.6284,
+              12.9361
+            ],
+            [
+              77.6232,
+              12.9359
+            ],
+            [
+              77.6234,
+              12.9349
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "agency": "BESCOM",
+        "work_type": "Underground Cabling trench",
+        "schedule_offset_days": 6,
+        "advice": "Confirm the trench alignment and road-deck clearance with BESCOM before mobilizing permanent repairs."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.7268,
+              12.9825
+            ],
+            [
+              77.7303,
+              12.9823
+            ],
+            [
+              77.7305,
+              12.9832
+            ],
+            [
+              77.7269,
+              12.9835
+            ],
+            [
+              77.7268,
+              12.9825
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

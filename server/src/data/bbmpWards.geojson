@@ -1,0 +1,250 @@
+{
+  "type": "FeatureCollection",
+  "description": "Demonstration coverage polygons around the five requested Bengaluru neighborhoods. Ward IDs follow the project fixture. Shapes and named contacts are illustrative, not official boundaries or officeholder records.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "ward_no": 151,
+        "ward_name": "Koramangala",
+        "mla_name": "N. Anitha",
+        "ward_engineer": "Er. Rajesh Gowda"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.6105,
+              12.921
+            ],
+            [
+              77.6187,
+              12.9187
+            ],
+            [
+              77.6318,
+              12.9222
+            ],
+            [
+              77.6371,
+              12.9304
+            ],
+            [
+              77.6334,
+              12.9392
+            ],
+            [
+              77.6213,
+              12.941
+            ],
+            [
+              77.6135,
+              12.9338
+            ],
+            [
+              77.6105,
+              12.921
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "ward_no": 80,
+        "ward_name": "Indiranagar",
+        "mla_name": "S. Vikram",
+        "ward_engineer": "Er. Kavya Rao"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.6329,
+              12.9683
+            ],
+            [
+              77.6425,
+              12.9687
+            ],
+            [
+              77.6519,
+              12.9715
+            ],
+            [
+              77.653,
+              12.9833
+            ],
+            [
+              77.6491,
+              12.989
+            ],
+            [
+              77.6355,
+              12.9879
+            ],
+            [
+              77.632,
+              12.9796
+            ],
+            [
+              77.6329,
+              12.9683
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "ward_no": 153,
+        "ward_name": "Jayanagar",
+        "mla_name": "M. Shalini",
+        "ward_engineer": "Er. Suresh Bhat"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.5736,
+              12.9143
+            ],
+            [
+              77.5874,
+              12.9146
+            ],
+            [
+              77.5936,
+              12.9209
+            ],
+            [
+              77.5922,
+              12.9341
+            ],
+            [
+              77.5812,
+              12.9386
+            ],
+            [
+              77.5741,
+              12.932
+            ],
+            [
+              77.5708,
+              12.9231
+            ],
+            [
+              77.5736,
+              12.9143
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "ward_no": 174,
+        "ward_name": "HSR Layout",
+        "mla_name": "P. Narayan",
+        "ward_engineer": "Er. Sneha Prasad"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.6273,
+              12.899
+            ],
+            [
+              77.644,
+              12.8966
+            ],
+            [
+              77.6537,
+              12.9004
+            ],
+            [
+              77.6555,
+              12.9109
+            ],
+            [
+              77.6461,
+              12.917
+            ],
+            [
+              77.6315,
+              12.9171
+            ],
+            [
+              77.6252,
+              12.9074
+            ],
+            [
+              77.6273,
+              12.899
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "ward_no": 84,
+        "ward_name": "Whitefield",
+        "mla_name": "R. Meera",
+        "ward_engineer": "Er. Prakash Shetty"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.7142,
+              12.9563
+            ],
+            [
+              77.7288,
+              12.9548
+            ],
+            [
+              77.7524,
+              12.9585
+            ],
+            [
+              77.7566,
+              12.9724
+            ],
+            [
+              77.7468,
+              12.9918
+            ],
+            [
+              77.7288,
+              12.9912
+            ],
+            [
+              77.7155,
+              12.9814
+            ],
+            [
+              77.7129,
+              12.9698
+            ],
+            [
+              77.7142,
+              12.9563
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -5,8 +5,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        canvas: '#070B14',
-        surface: '#0F172A',
+        canvas: '#F5F5F7',
+        ink: '#0B0F19',
+        civic: '#0066FF',
         'signal-emerald': '#10B981',
         'traffic-amber': '#F59E0B',
         'hazard-crimson': '#EF4444',
