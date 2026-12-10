@@ -1,0 +1,22 @@
+import defaultTheme from 'tailwindcss/defaultTheme.js';
+
+export default {
+  content: ['./index.html', './src/**/*.{js,jsx}'],
+  theme: {
+    extend: {
+      colors: {
+        canvas: '#070B14',
+        surface: '#0F172A',
+        'signal-emerald': '#10B981',
+        'traffic-amber': '#F59E0B',
+        'hazard-crimson': '#EF4444',
+        'agnes-cyan': '#06B6D4',
+        'agnes-indigo': '#6366F1',
+      },
+      fontFamily: {
+        sans: ['Plus Jakarta Sans', ...defaultTheme.fontFamily.sans],
+        mono: ['JetBrains Mono', ...defaultTheme.fontFamily.mono],
+      },
+    },
+  },
+};
