@@ -10,33 +10,35 @@ export function warrantyMilestone(cluster) {
 
 export function isAuditReady(cluster) {
   const milestone = warrantyMilestone(cluster);
-  return Boolean(cluster.tender?.status === 'warranty_hold' && milestone?.status !== 'released'
+  return Boolean(cluster.tender?.status === 'warranty_hold' && !['released', 'order_created'].includes(milestone?.status)
     && (milestone?.day50_ready || Date.parse(cluster.warranty?.day50_at) <= Date.now()));
 }
 
 export function WarrantyAuditCard({ cluster, receipt, t, onOpen }) {
   const milestone = warrantyMilestone(cluster);
+  const paymentPending = receipt?.payment_pending || milestone?.day50_verified && milestone.status === 'order_created';
   const released = receipt?.released || milestone?.day50_verified && milestone.status === 'released';
-  const ready = !released && isAuditReady(cluster);
-  const payout = receipt?.milestone?.razorpay_payout_id ?? milestone?.razorpay_payout_id;
+  const verified = released || paymentPending;
+  const ready = !verified && isAuditReady(cluster);
+  const payout = paymentPending ? milestone?.razorpay_order_id ?? receipt?.milestone?.razorpay_order_id : receipt?.milestone?.razorpay_payout_id ?? milestone?.razorpay_payout_id;
 
   return (
-    <GlassCard sheen variant={released ? 'success' : 'default'} className={cn('p-4 sm:p-5',
+    <GlassCard sheen variant={verified ? 'success' : 'default'} className={cn('p-4 sm:p-5',
       ready && 'citizen-audit-ready bg-gradient-to-br from-cyan-50 via-white to-emerald-50', released && 'bg-gradient-to-br from-emerald-50 to-white')}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn('grid size-10 shrink-0 place-items-center rounded-2xl', released ? 'bg-emerald-100 text-emerald-800' : 'bg-cyan-100 text-cyan-900')}>
-          {released ? <CircleCheck size={21} aria-hidden="true" /> : <ShieldCheck size={21} aria-hidden="true" />}
+        <span className={cn('grid size-10 shrink-0 place-items-center rounded-2xl', verified ? 'bg-emerald-100 text-emerald-800' : 'bg-cyan-100 text-cyan-900')}>
+          {verified ? <CircleCheck size={21} aria-hidden="true" /> : <ShieldCheck size={21} aria-hidden="true" />}
         </span>
-        <span className={cn('rounded-full px-2.5 py-1 text-xs font-bold', released || ready ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>
-          {released ? t.auditVerified : ready ? t.auditReady : t.status.warranty_hold}
+        <span className={cn('rounded-full px-2.5 py-1 text-xs font-bold', verified || ready ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>
+          {verified ? t.auditVerified : ready ? t.auditReady : t.status.warranty_hold}
         </span>
       </div>
       <h3 className="mt-3 text-lg font-bold leading-tight tracking-tight">{cluster.road_name || t.unnamedRoad}</h3>
-      {released ? (
+      {verified ? (
         <motion.div initial={{ opacity: 0.75, y: 3 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900" role="status">
-          <p className="font-bold">{t.auditSuccess}</p>
+          <p className="font-bold">{paymentPending ? t.auditOrder : t.auditSuccess}</p>
           {receipt?.contractor && <p className="mt-1 text-sm">{t.auditTrust(receipt.contractor.trust_score)}</p>}
-          {payout && <code aria-label={t.payout} className="mt-1.5 block break-all font-mono text-xs">{payout}</code>}
+          {payout && <code aria-label={paymentPending ? t.testOrder : t.payout} className="mt-1.5 block break-all font-mono text-xs">{payout}</code>}
         </motion.div>
       ) : (
         <>

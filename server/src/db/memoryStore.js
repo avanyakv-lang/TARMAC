@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { haversineMeters, pointInPolygon, pointIntersectsPolygon } from '../utils/geo.js';
 import { changesFor, criteriaFor, fieldsFor, ledger, newRow, presentRow, toRecordId, validateRecord } from './ledger.js';
-import { digOnceZones, wards } from './reference.js';
+import { wardCandidates } from './reference.js';
 
 export async function openMemoryStore({ file, clock }) {
   let data = Object.fromEntries(Object.keys(ledger).map((table) => [table, {}]));
@@ -11,6 +11,7 @@ export async function openMemoryStore({ file, clock }) {
     try {
       data = JSON.parse(await readFile(file, 'utf8'));
       for (const table of Object.keys(ledger)) {
+        if (table === 'dig_once_zones' && data[table] === undefined) data[table] = {};
         if (!data[table] || typeof data[table] !== 'object' || Array.isArray(data[table])) {
           throw new Error('Invalid mock ledger table: ' + table);
         }
@@ -95,7 +96,9 @@ function memoryTransaction(data, now) {
     async update(table, id, values) {
       const patch = changesFor(table, values);
       const row = data[table][toRecordId(id)];
-      return row ? write(table, { ...row, ...patch }) : null;
+      if (!row) return null;
+      const fields = fieldsFor(table);
+      return write(table, { ...Object.fromEntries(Object.keys(fields).map((name) => [name, row[name] ?? null])), ...patch });
     },
     async findNearestCluster(lat, lng, elevation, radius) {
       const nearest = Object.values(data.clusters)
@@ -105,13 +108,23 @@ function memoryTransaction(data, now) {
         .sort((a, b) => a.distance - b.distance || compare(a.row.id, b.row.id))[0];
       return output('clusters', nearest?.row);
     },
+    async deleteDigOnce(id) {
+      const key = toRecordId(id);
+      const record = data.dig_once_zones[key];
+      if (!record) return null;
+      delete data.dig_once_zones[key];
+      changed = true;
+      return output('dig_once_zones', record);
+    },
     async lookupWard(lat, lng) {
-      const feature = wards.find((ward) => pointInPolygon([lng, lat], ward));
+      const contains = (ward) => pointInPolygon([lng, lat], ward);
+      const feature = wardCandidates(lat, lng).find(contains) ?? wardCandidates(lat, lng, true).find(contains);
       return feature ? structuredClone(feature.properties) : null;
     },
     async lookupDigOnce(lat, lng) {
-      const feature = digOnceZones.find((zone) => pointIntersectsPolygon([lng, lat], zone));
-      return feature ? structuredClone(feature.properties) : null;
+      const match = Object.values(data.dig_once_zones).filter(({ geometry }) => pointIntersectsPolygon([lng, lat], geometry))
+        .sort((a, b) => compare(a.scheduled_date, b.scheduled_date) || compare(a.id, b.id))[0];
+      return output('dig_once_zones', match);
     },
   };
 }

@@ -1,5 +1,5 @@
 import { newRow } from '../db/ledger.js';
-import { DEMO_CITIZEN_ID, scheduledDate } from '../db/reference.js';
+import { zoneConflict } from './digOnceService.js';
 
 export const CLUSTER_RADIUS_METERS = 40;
 const RESURFACING_SCOPE = 'Full Road Resurfacing';
@@ -18,13 +18,13 @@ export function submitReport(store, input) {
 export async function attachReport(tx, input, { newClusterId } = {}) {
   const {
     id, user_id, lat, lng, bearing, elevation_type, image_data_url, defect_type,
-    severity, estimated_area_m2, road_name, created_at,
+    severity, estimated_area_m2, road_name, neighborhood, geocode_source, created_at,
   } = input;
   const report = newRow('reports', {
     ...(id === undefined ? {} : { id }),
     ...(created_at === undefined ? {} : { created_at }),
     user_id, lat, lng, bearing, elevation_type: elevation_type ?? 'ground',
-    image_data_url, defect_type, severity, estimated_area_m2,
+    image_data_url, defect_type, severity, estimated_area_m2, road_name, neighborhood, geocode_source,
   }, tx.now);
 
   // The same-elevation lock prevents two nearby submissions from creating separate clusters.
@@ -53,6 +53,9 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
     center_lat: center.lat,
     center_lng: center.lng,
     ...wardTags(clusterWard),
+    road_name: match?.geocode_source === 'live' ? match.road_name : report.road_name ?? match?.road_name,
+    neighborhood: match?.geocode_source === 'live' ? match.neighborhood : report.neighborhood ?? match?.neighborhood,
+    geocode_source: match?.geocode_source === 'live' || report.geocode_source === 'live' ? 'live' : report.geocode_source ?? match?.geocode_source,
     report_count: reportCount,
     upvote_count: upvoteCount,
     priority: corridorEscalated ? 'high' : observedPriority,
@@ -67,7 +70,6 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
       ...(newClusterId ? { id: newClusterId } : {}),
       ...clusterValues,
       elevation_type: report.elevation_type,
-      road_name,
       created_at: report.created_at,
       sla_deadline: new Date(Date.parse(report.created_at) + 2 * DAY_MS).toISOString(),
     });
@@ -91,6 +93,8 @@ function weightedCenter(match, report, count) {
 
 function wardTags(ward) {
   return {
+    ward_no: ward?.ward_no ?? null,
+    ward_system: ward?.ward_system ?? null,
     ward_name: ward?.ward_name ?? null,
     mla_name: ward?.mla_name ?? null,
     ward_engineer: ward?.ward_engineer ?? null,
@@ -102,13 +106,5 @@ async function intersectingConflict(tx, report, center) {
   if (!zone && (center.lat !== report.lat || center.lng !== report.lng)) {
     zone = await tx.lookupDigOnce(center.lat, center.lng);
   }
-  if (!zone) return null;
-
-  const demoCitizen = await tx.get('users', DEMO_CITIZEN_ID);
-  return {
-    agency: zone.agency,
-    work_type: zone.work_type,
-    scheduled_date: scheduledDate(demoCitizen?.created_at ?? tx.now, zone.schedule_offset_days),
-    advice: zone.advice,
-  };
+  return zoneConflict(zone);
 }

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { milestoneMode, simulatedRelease } from './escrowService.js';
 import { exposeBid, verifiedJobProgress } from './biddingService.js';
 import { minimumBackgroundConfidence } from './verificationService.js';
 import { found, requireThat } from '../utils/http.js';
@@ -36,12 +36,13 @@ export async function approveTender(tx, clusterId) {
   return { tender, cluster: await tx.update('clusters', cluster.id, { status: 'tender_open' }), duplicate: false };
 }
 
-export async function awardTender(tx, tenderId, bidId) {
+export async function awardTender(tx, tenderId, bidId, escrow) {
   const tender = await found(tx, 'tenders', tenderId, 'Tender');
   const bid = await found(tx, 'bids', bidId, 'Bid');
   requireThat(bid.tender_id === tender.id, 400, 'Bid does not belong to this tender');
   if (tender.winning_bid_id === bidId) {
-    return { tender, bid: exposeBid(tender, bid), milestones: await tx.list('milestones', { tender_id: tender.id }), duplicate: true };
+    const milestones = await tx.list('milestones', { tender_id: tender.id });
+    return { tender, bid: exposeBid(tender, bid), milestones, mode: milestoneMode(milestones.find(({ stage }) => stage === MOBILIZATION)), duplicate: true };
   }
   requireThat(tender.status === 'open' && !tender.winning_bid_id, 409, 'Tender has already been awarded or is not open');
   const cluster = await found(tx, 'clusters', tender.cluster_id, 'Cluster');
@@ -50,9 +51,9 @@ export async function awardTender(tx, tenderId, bidId) {
   const awarded = await tx.update('tenders', tender.id, {
     status: 'awarded', winning_bid_id: bid.id, contractor_id: bid.contractor_id,
   });
-  const milestones = await createEscrow(tx, awarded.id, bid.price_inr, tx.now);
+  const milestones = await createEscrow(tx, awarded.id, bid.price_inr, tx.now, escrow);
   await tx.update('clusters', cluster.id, { status: 'in_progress' });
-  return { tender: awarded, bid: exposeBid(awarded, bid), milestones, duplicate: false };
+  return { tender: awarded, bid: exposeBid(awarded, bid), milestones, mode: escrow.mode, duplicate: false };
 }
 
 export async function backfillSeedEscrow(store) {
@@ -65,16 +66,17 @@ export async function backfillSeedEscrow(store) {
   });
 }
 
-async function createEscrow(tx, tenderId, price, releasedAt) {
+async function createEscrow(tx, tenderId, price, releasedAt, escrow) {
   const paise = Math.round(price * 100);
   const first = Math.round(paise * 30 / 100);
   const second = Math.round(paise * 50 / 100);
   const amounts = [first, second, paise - first - second];
+  const initial = escrow ? await escrow.authorize({ tenderId, stage: MOBILIZATION, amount: first / 100, at: releasedAt }) : simulatedRelease(releasedAt);
   const result = [];
   for (const [index, [stage, percentage]] of stages.entries()) {
     result.push(await tx.insert('milestones', {
       tender_id: tenderId, stage, percentage, amount_inr: amounts[index] / 100,
-      ...(index === 0 ? simulatedRelease(releasedAt) : {}),
+      ...(index === 0 ? initial : {}),
     }));
   }
   return result;
@@ -92,7 +94,7 @@ export async function submitProof(tx, tenderId, contractorId, { before, after, v
   const milestone = await getMilestone(tx, tenderId, COMPLETION);
   requireThat(milestone.status !== 'released', 409, 'Completion escrow has already been released');
   requireThat(!verification.spam_filtered && !verification.fraud_alert
-    && verification.bg_match_confidence >= minimumBackgroundConfidence && verification.defects_remaining.length === 0,
+    && verification.bg_match_confidence > minimumBackgroundConfidence && verification.defects_remaining.length === 0,
   422, 'Completion proof did not pass verification', verification);
 
   const saved = await tx.update('milestones', milestone.id, {
@@ -104,21 +106,21 @@ export async function submitProof(tx, tenderId, contractorId, { before, after, v
   return { tender, milestone: saved, verification };
 }
 
-export async function approveCompletion(tx, tenderId, { demoMode }) {
+export async function approveCompletion(tx, tenderId, escrow) {
   const tender = await found(tx, 'tenders', tenderId, 'Tender');
   const milestone = await getMilestone(tx, tender.id, COMPLETION);
-  if (milestone.status === 'released') return { tender, milestone, warranty: warrantyWindow(milestone), duplicate: true };
+  if (authorized(milestone)) return { tender, milestone, warranty: warrantyWindow(milestone), mode: milestoneMode(milestone), duplicate: true };
   requireThat(tender.status === 'proof_submitted' && milestone.status === 'pending_approval'
     && milestone.proof_verification && !milestone.proof_verification.spam_filtered
-    && milestone.bg_match_confidence * 100 >= minimumBackgroundConfidence
-    && milestone.defects_detected?.length === 0
-    && (demoMode || milestone.proof_verification.verification_source === 'yolo'),
+    && milestone.bg_match_confidence * 100 > minimumBackgroundConfidence
+    && milestone.defects_detected?.length === 0,
   409, 'Verified completion proof is required before releasing escrow');
 
-  const released = await tx.update('milestones', milestone.id, simulatedRelease(tx.now));
+  const authorization = await escrow.authorize({ tenderId, stage: COMPLETION, amount: milestone.amount_inr, at: tx.now });
+  const released = await tx.update('milestones', milestone.id, authorization);
   const held = await tx.update('tenders', tender.id, { status: 'warranty_hold' });
   await tx.update('clusters', tender.cluster_id, { status: 'warranty_hold' });
-  return { tender: held, milestone: released, warranty: warrantyWindow(released), duplicate: false };
+  return { tender: held, milestone: released, warranty: warrantyWindow(released), mode: escrow.mode, duplicate: false };
 }
 
 export async function warrantyContext(tx, tenderId) {
@@ -126,7 +128,7 @@ export async function warrantyContext(tx, tenderId) {
   const completion = await getMilestone(tx, tender.id, COMPLETION);
   const warranty = await getMilestone(tx, tender.id, WARRANTY);
   const window = warrantyWindow(completion);
-  if (warranty.status === 'released' && warranty.day50_verified) {
+  if (authorized(warranty) && warranty.day50_verified) {
     return { tender, completion, warranty, window, duplicate: true };
   }
   requireThat(tender.status === 'warranty_hold' && window, 409, 'Tender is not in warranty hold');
@@ -135,9 +137,9 @@ export async function warrantyContext(tx, tenderId) {
   return { tender, completion, warranty, window, site, duplicate: false };
 }
 
-export async function warrantyCheckIn(tx, tenderId, { capture, verification }) {
+export async function warrantyCheckIn(tx, tenderId, { capture, verification }, escrow) {
   const context = await warrantyContext(tx, tenderId);
-  if (context.duplicate) return { tender: context.tender, milestone: context.warranty, released: true, duplicate: true };
+  if (context.duplicate) return warrantyReceipt(context.tender, context.warranty, true);
   const { tender, warranty, completion } = context;
   requireThat(!verification.spam_filtered && capture.image_data_url !== completion.after_image_url,
     422, 'Warranty check-in requires a fresh, independent capture', verification);
@@ -151,14 +153,15 @@ export async function warrantyCheckIn(tx, tenderId, { capture, verification }) {
     return { tender, milestone: flagged, verification, released: false, duplicate: false };
   }
   const contractor = await found(tx, 'users', tender.contractor_id, 'Contractor');
+  const authorization = await escrow.authorize({ tenderId, stage: WARRANTY, amount: warranty.amount_inr, at: tx.now });
   const milestone = await tx.update('milestones', warranty.id, {
-    ...captureFields, day50_verified: true, ...simulatedRelease(tx.now),
+    ...captureFields, day50_verified: true, ...authorization,
   });
   const completed = await tx.update('tenders', tender.id, { status: 'completed' });
   await tx.update('clusters', tender.cluster_id, { status: 'closed' });
   const updatedContractor = await tx.update('users', contractor.id, verifiedJobProgress(contractor));
   return {
-    tender: completed, milestone, verification, released: true, duplicate: false,
+    ...warrantyReceipt(completed, milestone, false), verification,
     contractor: {
       id: updatedContractor.id, kyc_tier: updatedContractor.kyc_tier,
       completed_jobs_count: updatedContractor.completed_jobs_count, trust_score: updatedContractor.trust_score,
@@ -180,10 +183,11 @@ export async function markDay50(tx, tenderId) {
 }
 
 export function warrantyWindow(completion) {
-  if (!completion?.released_at) return null;
-  const time = Date.parse(completion.released_at);
+  const started = completion?.authorized_at ?? completion?.released_at;
+  if (!started) return null;
+  const time = Date.parse(started);
   return {
-    started_at: completion.released_at,
+    started_at: started,
     day50_at: new Date(time + 50 * dayMs).toISOString(),
     warranty_ends_at: new Date(time + 60 * dayMs).toISOString(),
   };
@@ -195,9 +199,13 @@ async function getMilestone(tx, tenderId, stage) {
   return milestone;
 }
 
-function simulatedRelease(now) {
+function authorized(milestone) {
+  return milestone.status === 'released' || milestone.status === 'order_created';
+}
+
+export function warrantyReceipt(tender, milestone, duplicate) {
   return {
-    status: 'released', released_at: now,
-    razorpay_payout_id: 'pout_rzp_test_' + randomUUID().replaceAll('-', ''),
+    tender, milestone, duplicate, mode: milestoneMode(milestone),
+    released: milestone.status === 'released', payment_pending: milestone.status === 'order_created',
   };
 }

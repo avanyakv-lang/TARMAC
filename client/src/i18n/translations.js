@@ -46,6 +46,11 @@ const en = {
   merged: 'Merged into 40m Cluster (+1 Upvote)', logged: 'New Road Report Logged',
   alreadyLogged: 'Report already logged', detector: 'Detection preview', detectorDemo: 'Demo detection', detectorLive: 'Verified detection',
   hash: 'Verification hash', done: 'Done',
+  cameraTestLink: 'No webcam? Use test frame', cameraRealLink: 'Back to camera controls',
+  testOrder: 'Razorpay test order', auditOrder: 'Warranty verified · Test order created',
+  detectorEngines: { 'yolov8-live': 'Live YOLOv8', 'agnes-vision': 'Agnes vision', 'local-cv-heuristic': 'Local image heuristic' },
+  providers: 'Data providers', forecast: 'Rainfall forecast', streetLookup: 'Street lookup', payment: 'Payments', wardLayer: 'BBMP wards loaded',
+  live: 'Live', fallback: 'Fallback', simulated: 'Simulated', testConfigured: 'Test mode configured', testConnected: 'Test mode connected', unavailable: 'Unavailable',
 };
 
 const kn = {
@@ -96,6 +101,11 @@ const kn = {
   merged: '40 ಮೀ ಗುಂಪಿಗೆ ಸೇರಿದೆ (+1 ಬೆಂಬಲ)', logged: 'ಹೊಸ ರಸ್ತೆ ವರದಿ ದಾಖಲಾಗಿದೆ',
   alreadyLogged: 'ವರದಿ ಈಗಾಗಲೇ ದಾಖಲಾಗಿದೆ', detector: 'ದೋಷ ಪತ್ತೆಯ ಮುನ್ನೋಟ', detectorDemo: 'ಮಾದರಿ ಪತ್ತೆ', detectorLive: 'ದೃಢೀಕೃತ ಪತ್ತೆ',
   hash: 'ದೃಢೀಕರಣ ಹ್ಯಾಶ್', done: 'ಮುಗಿಸಿ',
+  cameraTestLink: 'ಕ್ಯಾಮೆರಾ ಇಲ್ಲವೇ? ಮಾದರಿ ಚಿತ್ರ ಬಳಸಿ', cameraRealLink: 'ಕ್ಯಾಮೆರಾ ನಿಯಂತ್ರಣಕ್ಕೆ ಹಿಂತಿರುಗಿ',
+  testOrder: 'Razorpay ಮಾದರಿ ಆದೇಶ', auditOrder: 'ಖಾತರಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ · ಮಾದರಿ ಆದೇಶ ರಚಿಸಲಾಗಿದೆ',
+  detectorEngines: { 'yolov8-live': 'ನೇರ YOLOv8', 'agnes-vision': 'Agnes ಚಿತ್ರ ವಿಶ್ಲೇಷಣೆ', 'local-cv-heuristic': 'ಸ್ಥಳೀಯ ಚಿತ್ರ ವಿಶ್ಲೇಷಣೆ' },
+  providers: 'ದತ್ತಾಂಶ ಪೂರೈಕೆದಾರರು', forecast: 'ಮಳೆ ಮುನ್ಸೂಚನೆ', streetLookup: 'ರಸ್ತೆ ಹುಡುಕಾಟ', payment: 'ಪಾವತಿಗಳು', wardLayer: 'ಲೋಡ್ ಆದ BBMP ವಾರ್ಡ್‌ಗಳು',
+  live: 'ನೇರ', fallback: 'ಪರ್ಯಾಯ', simulated: 'ಮಾದರಿ', testConfigured: 'ಮಾದರಿ ಮೋಡ್ ಸಿದ್ಧ', testConnected: 'ಮಾದರಿ ಸಂಪರ್ಕ ಸಕ್ರಿಯ', unavailable: 'ಲಭ್ಯವಿಲ್ಲ',
 };
 
 export const translations = { en, kn };

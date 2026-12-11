@@ -1,3 +1,4 @@
+import '../config/env.js';
 import { rates } from '../db/reference.js';
 
 const FALLBACK_SOURCE = 'agnes-deterministic-fallback';
@@ -30,11 +31,13 @@ export function createAgnesService({
   baseUrl = process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1',
   model = process.env.AGNES_MODEL || LIVE_SOURCE,
   fetchImpl = globalThis.fetch,
-  clock = () => new Date(),
 } = {}) {
+  let status = { agnes: 'fallback', weather: 'fallback' };
   return {
+    status: () => ({ ...status }),
     async generateEngineeringBrief({ cluster, reports }) {
-      const forecast = await rainfall(cluster.center_lat, cluster.center_lng, fetchImpl, clock);
+      const forecast = await rainfall(cluster.center_lat, cluster.center_lng, fetchImpl);
+      status = { agnes: 'fallback', weather: forecast.live ? 'live' : 'fallback' };
       const brief = groundedBrief(cluster, reports, forecast);
       if (!apiKey?.trim()) return brief;
 
@@ -68,7 +71,9 @@ export function createAgnesService({
         if (!response.ok) return brief;
         const completion = await response.json();
         const result = JSON.parse(completion.choices[0].message.content);
-        return applyModelNarrative(brief, result, Boolean(cluster.dig_once_conflict));
+        const narrative = applyModelNarrative(brief, result, Boolean(cluster.dig_once_conflict));
+        if (narrative.ai_source === LIVE_SOURCE) status.agnes = 'live';
+        return narrative;
       } catch {
         return brief;
       }
@@ -76,7 +81,7 @@ export function createAgnesService({
   };
 }
 
-async function rainfall(lat, lng, fetchImpl, clock) {
+async function rainfall(lat, lng, fetchImpl) {
   try {
     const url = new URL('https://api.open-meteo.com/v1/forecast');
     url.search = new URLSearchParams({
@@ -90,15 +95,7 @@ async function rainfall(lat, lng, fetchImpl, clock) {
       || !daily.time.every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))) throw new Error('Incomplete forecast');
     return { live: true, days: daily.time.map((date, index) => ({ date, precipitation_mm: daily.precipitation_sum[index] })) };
   } catch {
-    const local = new Date(clock().getTime() + 19800000);
-    const month = local.getUTCMonth() + 1;
-    const precipitation = month >= 6 && month <= 10 ? [4, 12, 7, 0, 16, 3, 9] : [0, 1, 0, 0, 3, 0, 0];
-    return {
-      live: false,
-      days: precipitation.map((precipitation_mm, offset) => ({
-        date: new Date(local.getTime() + offset * 86400000).toISOString().slice(0, 10), precipitation_mm,
-      })),
-    };
+    return { live: false, days: [] };
   }
 }
 
@@ -116,7 +113,7 @@ function groundedBrief(cluster, reports, forecast) {
   const pattern = rainyDays.length ? rainyDays.map(({ date }) => date).join(', ') : 'none';
   const road = cluster.road_name || cluster.ward_name || 'reported road segment';
   const action = conflict ? 'Consider a temporary cold-mix safety patch. Hold permanent resurfacing until utility clearance.' : 'Recommend ' + scope.toLowerCase() + ' for Ward Engineer sign-off.';
-  const advisory = forecast.live ? 'Open-Meteo seven-day forecast' : 'Live forecast unavailable. Offline Bengaluru seasonal scenario';
+  const advisory = forecast.live ? 'Open-Meteo seven-day forecast' : 'Live forecast unavailable. Recheck weather before scheduling work';
   return {
     summary: reports.length + ' clustered road report(s) support a review of ' + road + '.',
     severity: cluster.priority,

@@ -1,3 +1,7 @@
+import { envFlag } from './config/env.js';
+import { additionalWards, wards } from './db/reference.js';
+import { createEscrowService } from './services/escrowService.js';
+import { createGeocodeService } from './services/geocodeService.js';
 import { createServer } from 'node:http';
 import cors from 'cors';
 import express from 'express';
@@ -17,17 +21,22 @@ const localOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://
 
 export async function createApiServer({
   store,
-  demoMode = process.env.DEMO_MODE?.toLowerCase() !== 'false',
+  demoMode = envFlag('DEMO_MODE', process.env.NODE_ENV !== 'production'),
+  seedDemoData = envFlag('SEED_DEMO_DATA', demoMode),
   jwtSecret,
   agnesOptions,
   visionOptions,
+  geocodeOptions,
+  escrowOptions,
   clock = () => new Date(),
   slaPollMs = 30000,
 } = {}) {
   const database = store ?? await createStore({ clock });
   try {
     const auth = createAuth(database, { demoMode, secret: jwtSecret });
-    if (demoMode) {
+    const escrow = createEscrowService(escrowOptions);
+    const geocoder = createGeocodeService(geocodeOptions);
+    if (seedDemoData) {
       await seedStore(database);
       await backfillSeedEscrow(database);
     }
@@ -45,9 +54,13 @@ export async function createApiServer({
     app.disable('x-powered-by');
     app.use(cors({ origin: origins }));
     app.use(express.json({ limit: '9mb' }));
-    app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
-    app.use('/api', readRoutes({ store: database }));
-    app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, broadcast, demoMode }));
+    app.get('/api/health', (_req, res) => res.json({
+      status: 'ok',
+      provider_status: { ...agnes.status(), geocoder: geocoder.status(), payments: escrow.providerStatus(), wards_loaded: wards.length },
+      provider_details: { payment_connection: escrow.outcome(), supplemental_wards_loaded: additionalWards.length, storage_mode: database.mode },
+    }));
+    app.use('/api', readRoutes({ store: database, auth, broadcast }));
+    app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, escrow, geocoder, broadcast, demoMode }));
     app.use((_req, _res, next) => next(new HttpError(404, 'Route not found')));
     app.use(errorResponse);
 

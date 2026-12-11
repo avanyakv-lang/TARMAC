@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { deflateSync } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
+import jpeg from 'jpeg-js';
+import { wards } from './db/reference.js';
 import { setTimeout as wait } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { createApiServer } from './app.js';
@@ -11,6 +13,9 @@ import { exposeBid } from './services/biddingService.js';
 import { submitReport } from './services/clusterService.js';
 import { createVerificationService } from './services/verificationService.js';
 
+const testPhotos = await Promise.all(['citizen-street-camera.jpg', 'citizen-warranty-camera.jpg', 'bengaluru-aerial.jpg']
+  .map((name) => readFile(new URL('../../client/public/images/' + name, import.meta.url))));
+const warrantyPhoto = jpeg.encode(jpeg.decode(testPhotos[1]), 78).data;
 const useMock = !process.argv.includes('--postgres');
 const testClock = new Date();
 const clock = () => new Date(testClock);
@@ -32,7 +37,9 @@ const forecastFetch = async (url, { signal }) => {
 const store = await createStore({ useMock, mockFile: '', clock });
 const api = await createApiServer({
   store, clock, demoMode: true, jwtSecret: 'isolated-verification-secret',
-  agnesOptions: { apiKey: '', fetchImpl: forecastFetch }, visionOptions: { visionUrl: '' },
+  seedDemoData: true, escrowOptions: { keyId: '', keySecret: '' },
+  geocodeOptions: { fetchImpl: async () => Response.json({ address: { road: 'Mahayogi Vemana Road', neighbourhood: 'Koramangala' } }) },
+  agnesOptions: { apiKey: '', fetchImpl: forecastFetch }, visionOptions: { visionUrl: '', agnesKey: '' },
 });
 const sockets = [];
 try {
@@ -58,8 +65,8 @@ async function connect(url) {
 }
 
 async function run(url, events, otherEvents) {
-  async function request(path, { token, body, status = 200, raw } = {}) {
-    const options = { signal: AbortSignal.timeout(5000), headers: {} };
+  async function request(path, { token, body, status = 200, raw, method } = {}) {
+    const options = { method, signal: AbortSignal.timeout(5000), headers: {} };
     if (token) options.headers.Authorization = 'Bearer ' + token;
     if (raw !== undefined || body !== undefined) {
       options.method = 'POST';
@@ -67,14 +74,15 @@ async function run(url, events, otherEvents) {
       options.body = raw ?? JSON.stringify(body);
     }
     const response = await fetch(url + '/api' + path, options);
-    const result = await response.json();
-    assert.equal(response.status, status, path + ' returned ' + response.status + ': ' + (result.error ?? 'unexpected status'));
+    const result = response.status === 204 ? null : await response.json();
+    assert.equal(response.status, status, path + ' returned ' + response.status + ': ' + (result?.error ?? 'unexpected status'));
     return result;
   }
   const post = (path, token, body = {}, status = 200) => request(path, { token, body, status });
   const login = (role, email) => post('/auth/demo-login', undefined, { role, email });
 
-  assert.deepEqual(await request('/health'), { status: 'ok' });
+  assert.equal((await request('/health')).status, 'ok');
+  assert.equal((await request('/health')).provider_status.wards_loaded, wards.length);
   assert.equal(exposeBid({ budget_min: 100 }, { price_inr: 65 }).low_ball_warning, false);
   assert.equal(exposeBid({ budget_min: 100 }, { price_inr: 64.99 }).low_ball_warning, true);
   const citizen = await login('citizen');
@@ -86,7 +94,7 @@ async function run(url, events, otherEvents) {
   await post('/auth/demo-login', undefined, { role: 'govt', email: citizen.user.email }, 404);
   await request('/auth/demo-login', { raw: '{oops', status: 400 });
 
-  const reportPoint = { lat: 12.9321, lng: 77.6205 };
+  const reportPoint = { lat: 12.9343, lng: 77.6275 };
   const reportBody = {
     id: randomUUID(), capture: capture(1, reportPoint), road_name: 'Koramangala test approach',
     elevation_type: 'ground', estimated_area_m2: 48, severity: 'medium', defect_type: 'pothole',
@@ -99,7 +107,8 @@ async function run(url, events, otherEvents) {
   const submission = await post('/reports', citizen.token, reportBody, 201);
   assert.equal(submission.report.ward_name, 'Koramangala');
   assert.equal(submission.cluster.report_count, 1);
-  assert.equal(submission.verification.verification_source, 'demo');
+  assert.equal(submission.report.road_name, 'Mahayogi Vemana Road');
+  assert.equal(submission.verification.verification_source, 'local-cv-heuristic');
   assert.equal(submission.verification.yolo_detections[0].label, 'pothole');
   const clusterId = submission.cluster.id;
   assert.equal((await post('/reports', citizen.token, reportBody)).duplicate, true);
@@ -152,11 +161,21 @@ async function run(url, events, otherEvents) {
   const pair = { before: capture(2, reportPoint, -20), after: capture(3, reportPoint, -2) };
   await post(tenderPath + '/submit-proof', certified.token, pair, 403);
   await post(tenderPath + '/submit-proof', starter.token, { ...pair, after: capture(3, { ...reportPoint, lat: 13.01 }) }, 422);
-  const fraud = await post(tenderPath + '/submit-proof', starter.token, { ...pair, simulateFraud: true }, 422);
-  assert.equal(fraud.details.bg_match_confidence, 31);
+  const fraud = await post(tenderPath + '/submit-proof', starter.token, { ...pair, after: capture(5, reportPoint, -2) }, 422);
+  assert.ok(fraud.details.bg_match_confidence < 55);
   assert.ok(fraud.details.fraud_alert);
-  const proof = await post(tenderPath + '/submit-proof', starter.token, pair);
-  assert.equal(proof.verification.bg_match_confidence, 93);
+  const multipart = new FormData();
+  for (const [index, name] of ['before', 'after'].entries()) {
+    const { image_data_url: _dataUrl, ...metadata } = pair[name];
+    multipart.append(name, JSON.stringify(metadata));
+    multipart.append(name + '_image', new Blob([testPhotos[index]], { type: 'image/jpeg' }), name + '.jpg');
+  }
+  const uploaded = await fetch(url + '/api' + tenderPath + '/submit-proof', {
+    method: 'POST', body: multipart, headers: { Authorization: 'Bearer ' + starter.token }, signal: AbortSignal.timeout(6000),
+  });
+  const proof = await uploaded.json();
+  assert.equal(uploaded.status, 200, JSON.stringify(proof).slice(0, 200));
+  assert.ok(proof.verification.bg_match_confidence > 75);
   assert.equal(proof.milestone.status, 'pending_approval');
 
   const completion = await post(tenderPath + '/approve-completion', engineer.token);
@@ -218,10 +237,25 @@ async function run(url, events, otherEvents) {
   assert.equal(stats.road_health_trend.length, 30);
   assert.ok(stats.kpis.verified_repairs >= 2);
   assert.ok(stats.ward_breakdown.some(({ ward_name }) => ward_name === 'Koramangala'));
-  assert.equal((await request('/geo/wards')).features.length, 5);
+  assert.equal((await request('/geo/wards')).features.length, 225);
+  assert.equal((await request('/geo/wards?layer=gba')).features.length, 369);
+  assert.equal((await request('/geo/ward?lat=12.9352&lng=77.6245')).ward.ward_no, 174);
+  assert.equal((await request('/geo/ward?lat=13.1337&lng=77.5674')).ward, null);
+  assert.equal((await request('/health')).provider_status.geocoder, 'live');
   assert.equal((await request('/geo/dig-once')).features.length, 2);
+  const utility = {
+    agency: 'BESCOM Test', work_type: 'Utility survey', scheduled_date: '2027-01-20', advice: 'Coordinate before paving.',
+    geometry: { type: 'Polygon', coordinates: [[[77.6385, 12.9043], [77.6391, 12.9043], [77.6391, 12.905], [77.6385, 12.905], [77.6385, 12.9043]]] },
+  };
+  await post('/geo/dig-once', citizen.token, utility, 403);
+  const newZone = await post('/geo/dig-once', engineer.token, utility, 201);
+  assert.equal(newZone.type, 'Feature');
+  assert.equal((await request('/clusters/' + corridor.id)).dig_once_conflict.zone_id, newZone.id);
+  await request('/geo/dig-once/' + newZone.id, { token: starter.token, method: 'DELETE', status: 403 });
+  await request('/geo/dig-once/' + newZone.id, { token: engineer.token, method: 'DELETE', status: 204 });
+  assert.equal((await request('/clusters/' + corridor.id)).dig_once_conflict, null);
 
-  const eventTypes = ['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED'];
+  const eventTypes = ['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED'];
   for (let attempt = 0; attempt < 50 && (events.length < 11 || otherEvents.length < 11); attempt += 1) await wait(20);
   for (const receiver of [events, otherEvents]) {
     for (const type of eventTypes) assert.ok(receiver.some((event) => event.type === type), 'Missing broadcast ' + type);
@@ -271,7 +305,7 @@ function capture(seed, point, minutes = 0) {
   return {
     ...point, camera_locked: true, accuracy_m: 8,
     captured_at: new Date(testClock.getTime() + minutes * 60000).toISOString(),
-    image_data_url: 'data:image/png;base64,' + testPng(seed).toString('base64'),
+    image_data_url: 'data:image/jpeg;base64,' + (seed === 4 ? warrantyPhoto : seed === 3 ? testPhotos[1] : seed === 5 ? testPhotos[2] : testPhotos[0]).toString('base64'),
   };
 }
 
@@ -282,7 +316,8 @@ async function verifyVisionHttp(site, point) {
     fetchImpl: async (endpoint, options) => {
       assert.equal(endpoint, url);
       assert.equal(options.headers.Authorization, 'Bearer vision-test');
-      assert.equal(JSON.parse(options.body).mode, 'warranty');
+      assert.equal(options.body.get('mode'), 'warranty');
+      assert.ok(options.body.get('image').size > 10000);
       return Response.json({
         yolo_detections: [{ bbox: [0.1, 0.2, 0.3, 0.4], label: 'pothole', confidence: 0.94 }],
         spam_filtered: false, defects_remaining: [],
@@ -290,36 +325,8 @@ async function verifyVisionHttp(site, point) {
     },
   });
   const warranty = await trusted.verifyWarranty(capture(6, point), site);
-  assert.equal(warranty.verification.verification_source, 'yolo');
+  assert.equal(warranty.verification.verification_source, 'yolov8-live');
   assert.deepEqual(warranty.verification.defects_remaining, ['pothole']);
-  const unavailable = createVerificationService({ demoMode: false, clock, visionUrl: '' });
+  const unavailable = createVerificationService({ demoMode: false, clock, visionUrl: url, fetchImpl: async () => { throw new Error('offline'); } });
   await assert.rejects(unavailable.verifyWarranty(capture(7, point), site), { status: 503 });
-}
-
-function testPng(seed) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(64, 0);
-  header.writeUInt32BE(64, 4);
-  header[8] = 8;
-  header[9] = 2;
-  const pixels = Buffer.alloc(64 * 193);
-  for (let row = 0; row < 64; row += 1) pixels.fill(seed * 43, row * 193 + 1, (row + 1) * 193);
-  return Buffer.concat([
-    Buffer.from('89504e470d0a1a0a', 'hex'), pngChunk('IHDR', header),
-    pngChunk('IDAT', deflateSync(pixels)), pngChunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-function pngChunk(name, value) {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(value.length);
-  const body = Buffer.concat([Buffer.from(name), value]);
-  let crc = 0xffffffff;
-  for (const byte of body) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-  }
-  const checksum = Buffer.alloc(4);
-  checksum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
-  return Buffer.concat([length, body, checksum]);
 }

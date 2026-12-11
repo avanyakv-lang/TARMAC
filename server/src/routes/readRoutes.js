@@ -1,31 +1,29 @@
-import { readFileSync } from 'node:fs';
 import { Router } from 'express';
+import { digOnceRoutes } from './digOnceRoutes.js';
 import { isCorridorTender, exposeBid } from '../services/biddingService.js';
 import { warrantyWindow } from '../services/tenderWorkflow.js';
-import { DEMO_CITIZEN_ID, scheduledDate } from '../db/reference.js';
-import { choice, found, recordId } from '../utils/http.js';
+import { additionalWardLayer, wardLayer } from '../db/reference.js';
+import { choice, found, number, recordId, requireThat } from '../utils/http.js';
 
-const geo = (filename) => JSON.parse(readFileSync(new URL('../data/' + filename, import.meta.url), 'utf8'));
-const wardLayer = geo('bbmpWards.geojson');
-const utilityLayer = geo('digOnceZones.geojson');
 const dayMs = 86400000;
 const wardDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
-export function readRoutes({ store }) {
+export function readRoutes({ store, auth, broadcast }) {
   const router = Router();
 
-  router.get('/geo/wards', (_req, res) => res.type('application/geo+json').send(wardLayer));
-  router.get('/geo/dig-once', async (_req, res) => {
-    const epoch = (await store.get('users', DEMO_CITIZEN_ID))?.created_at ?? new Date().toISOString();
-    res.type('application/geo+json').send({
-      ...utilityLayer,
-      features: utilityLayer.features.map((feature) => ({
-        ...feature,
-        properties: { ...feature.properties, scheduled_date: scheduledDate(epoch, feature.properties.schedule_offset_days) },
-      })),
-    });
+  router.use(digOnceRoutes({ store, auth, broadcast }));
+  router.get('/geo/wards', (req, res) => {
+    const layer = choice(req.query.layer ?? 'bbmp', 'layer', ['bbmp', 'gba']);
+    res.type('application/geo+json').send(layer === 'gba' ? additionalWardLayer : wardLayer);
+  });
+  router.get('/geo/ward', async (req, res) => {
+    const { lat, lng } = req.query;
+    requireThat(typeof lat === 'string' && lat.trim() && typeof lng === 'string' && lng.trim(), 400, 'lat and lng are required');
+    const latitude = number(Number(lat), 'lat', { min: -90, max: 90 });
+    const longitude = number(Number(lng), 'lng', { min: -180, max: 180 });
+    res.json({ ward: await store.lookupWard(latitude, longitude) });
   });
 
   router.get('/dashboard/stats', async (_req, res) => {
@@ -36,7 +34,10 @@ export function readRoutes({ store }) {
     const { status, ward } = req.query;
     const filters = {};
     if (status !== undefined) filters.status = choice(status, 'status', ['pending_review', 'tender_open', 'in_progress', 'warranty_hold', 'closed']);
-    if (ward !== undefined) filters.ward_name = choice(ward, 'ward', wardLayer.features.map(({ properties }) => properties.ward_name));
+    if (ward !== undefined) {
+      requireThat(typeof ward === 'string' && ward.length > 0 && ward.length <= 200, 400, 'ward is invalid');
+      filters.ward_name = ward;
+    }
     const clusters = await store.transaction(async (tx) => {
       const rows = await tx.list('clusters', filters);
       const reports = grouped(await tx.list('reports'), 'cluster_id');
@@ -115,7 +116,10 @@ async function dashboard(tx) {
   const clusters = await tx.list('clusters');
   const tenders = await tx.list('tenders');
   const milestones = await tx.list('milestones');
-  const completions = milestones.filter(({ stage, status, released_at }) => stage === 'completion_50' && status === 'released' && released_at);
+  const completions = milestones
+    .filter(({ stage, status, authorized_at, released_at }) =>
+      stage === 'completion_50' && (status === 'order_created' && authorized_at || status === 'released' && released_at))
+    .map((milestone) => ({ ...milestone, completed_at: milestone.authorized_at ?? milestone.released_at }));
   const byCluster = new Map(clusters.map((cluster) => [cluster.id, cluster]));
   const byTender = new Map(tenders.map((tender) => [tender.id, tender]));
   const wardBreakdown = new Map();
@@ -136,7 +140,7 @@ async function dashboard(tx) {
 
   const since = Date.parse(tx.now);
   const reportDates = countDates(reports, 'created_at');
-  const completionDates = countDates(completions, 'released_at');
+  const completionDates = countDates(completions, 'completed_at');
   const clusterDates = countDates(clusters, 'created_at');
   const trend = Array.from({ length: 30 }, (_, index) => {
     const date = wardDate.format(new Date(since - (29 - index) * dayMs));

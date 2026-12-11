@@ -16,7 +16,8 @@ const priorityTones = {
 export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t, compact }) {
   const [ward, setWard] = useState('');
   const [priority, setPriority] = useState('');
-  const visible = clusters.filter((item) => (!ward || item.ward_name === ward) && (!priority || item.priority === priority));
+  const availableWards = [...new Set([...wardNames, ...clusters.map(({ ward_name }) => ward_name).filter(Boolean)])];
+  const visible = clusters.filter((item) => (!ward || item.ward_name === ward || item.neighborhood === ward) && (!priority || item.priority === priority));
 
   return (
     <section id="citizen-repairs" tabIndex={-1} aria-labelledby="citizen-repairs-title" className="space-y-4">
@@ -26,7 +27,7 @@ export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t, compact
       </div>
 
       <div className="space-y-2.5 rounded-3xl border border-slate-200/80 bg-white/80 p-3.5 sm:p-4" aria-label={t.filters}>
-        <FilterRow title={t.ward} selected={ward} onSelect={setWard} options={wardNames.map((name) => [name, t.wards[name]])} t={t} />
+        <FilterRow title={t.ward} selected={ward} onSelect={setWard} options={availableWards.map((name) => [name, t.wards[name] ?? name])} t={t} />
         <FilterRow title={t.priority} selected={priority} onSelect={setPriority} options={priorityLevels.map((level) => [level, t.status[level]])} t={t} />
       </div>
 
@@ -43,6 +44,7 @@ export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t, compact
           </motion.div>)}
         </AnimatePresence>
       </div>
+      <a href="https://www.openstreetmap.org/copyright" className="inline-block text-xs text-slate-600 underline">© OpenStreetMap contributors</a>
     </section>
   );
 }
@@ -85,6 +87,7 @@ function ClusterCard({ cluster, t }) {
             </Pill>}
           </div>
           <h3 className="break-words text-xl font-bold leading-tight tracking-tight">{cluster.road_name || t.unnamedRoad}</h3>
+          {cluster.neighborhood && cluster.neighborhood !== ward && <p className="text-xs text-slate-600">{cluster.neighborhood}</p>}
           {(cluster.mla_name || cluster.ward_engineer) && <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs leading-relaxed text-slate-600">
             {cluster.mla_name && <span><b>{t.mla}</b> · {cluster.mla_name}</span>}
             {cluster.ward_engineer && <span><b>{t.engineer}</b> · {cluster.ward_engineer}</span>}
@@ -106,8 +109,8 @@ function Pill({ children, tone }) {
 }
 
 function Progress({ cluster, t }) {
-  const phase = cluster.status === 'closed' || cluster.milestones?.some(({ stage, status }) => stage === 'warranty_20' && status === 'released') ? 4
-    : ['in_progress', 'warranty_hold'].includes(cluster.status) ? 3
+  const phase = cluster.milestones?.some(({ stage, status }) => stage === 'warranty_20' && status === 'released') ? 4
+    : ['in_progress', 'warranty_hold', 'closed'].includes(cluster.status) ? 3
       : cluster.tender ? 2 : cluster.ai_brief?.summary ? 1 : 0;
   return <div className="rounded-2xl bg-slate-50 px-2.5 py-3 sm:px-3">
     <ol aria-label={t.progress} className="grid grid-cols-5 gap-0.5 text-center">
@@ -139,7 +142,7 @@ function MoneyTracker({ tender, milestones, t }) {
           {milestoneNames.map((stage) => {
             const state = milestones.find((item) => item.stage === stage)?.status;
             return <motion.span layout key={stage} className={cn('h-2 rounded-full transition-colors',
-              state === 'released' ? 'bg-emerald-500' : state === 'pending_approval' ? 'bg-blue-400' : 'bg-slate-200')} />;
+              state === 'released' ? 'bg-emerald-500' : ['pending_approval', 'order_created'].includes(state) ? 'bg-blue-400' : 'bg-slate-200')} />;
           })}
         </div>
         <ul className="mt-2.5 divide-y divide-slate-100">
@@ -147,7 +150,9 @@ function MoneyTracker({ tender, milestones, t }) {
             const milestone = milestones.find((item) => item.stage === stage);
             return <li key={stage} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1.5 text-[11px] text-slate-700">
               <span className="font-semibold">{t.releases[index]}</span>
-              {milestone?.status === 'released' && milestone.razorpay_payout_id
+              {milestone?.razorpay_order_id
+                ? <span className="max-w-full rounded-md bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">{t.testOrder} <code className="break-all font-mono text-[10px]">{milestone.razorpay_order_id}</code></span>
+                : milestone?.status === 'released' && milestone.razorpay_payout_id
                 ? <code aria-label={t.payout} className="max-w-full break-all rounded-md bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-800">{milestone.razorpay_payout_id}</code>
                 : <span className="font-semibold text-slate-600">{t.status[milestone?.status ?? 'locked']}</span>}
             </li>;

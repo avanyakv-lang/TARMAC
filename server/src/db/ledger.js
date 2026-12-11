@@ -24,7 +24,11 @@ const zero = withDefault(integer(), 0);
 const flag = withDefault(bool, false);
 const kycTier = integer(1, 3);
 const trust = decimal(0, 100);
-const tags = { ward_name: optional(text), mla_name: optional(text), ward_engineer: optional(text) };
+const tags = {
+  ward_no: optional(integer(1)), ward_name: optional(text), ward_system: optional(text),
+  mla_name: optional(text), ward_engineer: optional(text),
+};
+const street = { road_name: optional(text), neighborhood: optional(text), geocode_source: optional(text) };
 
 export const ledger = {
   users: {
@@ -48,6 +52,7 @@ export const ledger = {
     defect_type: oneOf('pothole', 'alligator_cracking', 'edge_break', 'waterlogging'),
     severity,
     estimated_area_m2: decimal(),
+    ...street,
     ...tags,
     cluster_id: optional(ref('clusters')),
   },
@@ -56,7 +61,7 @@ export const ledger = {
     center_lat: latitude,
     center_lng: longitude,
     elevation_type: elevation,
-    road_name: optional(text),
+    ...street,
     ...tags,
     report_count: zero,
     upvote_count: zero,
@@ -99,14 +104,25 @@ export const ledger = {
     composite_score: optional(decimal(0, 100, 3)),
     ai_ranking_explanation: optional(text),
   },
+  dig_once_zones: {
+    ...created,
+    agency: text,
+    work_type: text,
+    scheduled_date: text,
+    advice: text,
+    geometry: json,
+  },
   milestones: {
     id,
     tender_id: ref('tenders'),
     stage: oneOf('mobilization_30', 'completion_50', 'warranty_20'),
     percentage: integer(0, 100),
     amount_inr: decimal(),
-    status: withDefault(oneOf('locked', 'pending_approval', 'released'), 'locked'),
+    status: withDefault(oneOf('locked', 'pending_approval', 'released', 'order_created'), 'locked'),
     razorpay_payout_id: optional(text),
+    razorpay_order_id: optional(text),
+    payment_mode: optional(oneOf('razorpay_test_live', 'simulated')),
+    authorized_at: optional(date),
     before_image_url: optional(text),
     after_image_url: optional(text),
     bg_match_confidence: optional(decimal(0, 1, 4)),

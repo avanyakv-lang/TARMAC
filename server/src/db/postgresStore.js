@@ -1,12 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { changesFor, criteriaFor, fieldsFor, newRow, presentRow, toRecordId } from './ledger.js';
-import { digOnceZones, wards } from './reference.js';
+import { wardCandidates } from './reference.js';
 
 const { Pool } = pg;
 const lockNamespace = 1413567053;
 const elevationLocks = { ground: 10, flyover: 11, underpass: 12 };
-const referenceJson = { wards: JSON.stringify(wards), utility: JSON.stringify(digOnceZones) };
 
 export async function openPostgresStore({ databaseUrl, clock }) {
   if (!databaseUrl) throw new Error('DATABASE_URL is required when USE_MOCK_DB=false');
@@ -108,8 +107,22 @@ function postgresTransaction(client, now) {
       );
       return presentRow('clusters', rows[0]);
     },
-    lookupWard: (lat, lng) => findFeature(client, referenceJson.wards, 'ST_Contains', lat, lng),
-    lookupDigOnce: (lat, lng) => findFeature(client, referenceJson.utility, 'ST_Intersects', lat, lng),
+    async deleteDigOnce(id) {
+      const { rows } = await client.query('DELETE FROM dig_once_zones WHERE id = $1 RETURNING ' + projection('dig_once_zones'), [toRecordId(id)]);
+      return presentRow('dig_once_zones', rows[0]);
+    },
+    async lookupWard(lat, lng) {
+      return await findWard(client, wardCandidates(lat, lng), lat, lng)
+        ?? await findWard(client, wardCandidates(lat, lng, true), lat, lng);
+    },
+    async lookupDigOnce(lat, lng) {
+      const { rows } = await client.query(
+        'SELECT ' + projection('dig_once_zones') + ' FROM dig_once_zones'
+        + ' WHERE ST_Intersects(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)) ORDER BY scheduled_date, id LIMIT 1',
+        [lng, lat],
+      );
+      return presentRow('dig_once_zones', rows[0]);
+    },
   };
 }
 
@@ -126,12 +139,13 @@ function lock(client, key) {
   return client.query('SELECT pg_advisory_xact_lock($1::integer, $2::integer)', [lockNamespace, key]);
 }
 
-async function findFeature(client, features, predicate, lat, lng) {
+async function findWard(client, features, lat, lng) {
+  if (!features.length) return null;
   const { rows } = await client.query(
     "SELECT feature -> 'properties' AS properties FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS ref(feature, ord)"
-    + ' WHERE ' + predicate + "(ST_SetSRID(ST_GeomFromGeoJSON(feature -> 'geometry'), 4326), ST_SetSRID(ST_MakePoint($2, $3), 4326))"
+    + " WHERE ST_Contains(ST_SetSRID(ST_GeomFromGeoJSON(feature -> 'geometry'), 4326), ST_SetSRID(ST_MakePoint($2, $3), 4326))"
     + ' ORDER BY ord LIMIT 1',
-    [features, lng, lat],
+    [JSON.stringify(features), lng, lat],
   );
   return rows[0]?.properties ?? null;
 }

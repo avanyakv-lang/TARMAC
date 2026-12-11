@@ -35,7 +35,7 @@ async function verifyFixtures(tx) {
   assert.equal(allUsers.length, 5);
   const byName = new Map(allUsers.map((user) => [user.name, user]));
   assert.equal(byName.get('Aarav Sharma').role, 'citizen');
-  assert.equal(byName.get('Er. Rajesh Gowda, Ward 151').ward_assigned, 'Koramangala');
+  assert.equal(byName.get('Er. Rajesh Gowda, Ward 174').ward_assigned, 'Koramangala');
   assert.equal(byName.get('Namma Infra Works').trust_score, 70);
   assert.equal(byName.get('Deccan Roadways Pvt Ltd').trust_score, 91);
   assert.equal(byName.get('QuickPatch Associates').trust_score, 44);
@@ -45,11 +45,11 @@ async function verifyFixtures(tx) {
   assert.equal(clusters.length, 5);
   assert.equal(reports.length, 17);
   const expected = [
-    ['Koramangala 80ft Road (Sony World Junction)', 'Koramangala', 151, 6, 'pending_review'],
-    ['Indiranagar 100ft Road', 'Indiranagar', 80, 4, 'tender_open'],
-    ['HSR Layout 27th Main', 'HSR Layout', 174, 2, 'tender_open'],
-    ['Jayanagar 4th Block', 'Jayanagar', 153, 3, 'warranty_hold'],
-    ['Whitefield ITPL Main Road (Flyover)', 'Whitefield', 84, 2, 'in_progress'],
+    ['Koramangala 80ft Road (Sony World Junction)', 'Koramangala', 174, 6, 'pending_review'],
+    ['Indiranagar 100ft Road', 'Hoysala Nagar', 113, 4, 'tender_open'],
+    ['HSR Layout 27th Main', 'HSR Layout', 221, 2, 'tender_open'],
+    ['Jayanagar 4th Block', 'Shakambari Nagar', 186, 3, 'warranty_hold'],
+    ['Whitefield ITPL Main Road (Flyover)', 'Hudi', 98, 2, 'in_progress'],
   ];
   for (const [name, wardName, wardNumber, count, status] of expected) {
     const cluster = clusters.find((row) => row.road_name === name);
@@ -129,15 +129,16 @@ async function verifyFixtures(tx) {
 
 async function verifyGeography(tx, isolated) {
   for (const feature of [...wards, ...digOnceZones]) {
-    const [outer] = feature.geometry.coordinates;
+    const [outer] = feature.geometry.type === 'MultiPolygon' ? feature.geometry.coordinates[0] : feature.geometry.coordinates;
     assert.deepEqual(outer[0], outer.at(-1));
-    assert.equal(pointInPolygon(outer[0], feature), false);
+    assert.equal(pointInPolygon(outer[0], [outer]), false);
     assert.equal(pointIntersectsPolygon(outer[0], feature), true);
   }
   assert.equal(await tx.lookupWard(0, 0), null);
   assert.equal(await tx.lookupDigOnce(0, 0), null);
-  const [wardLng, wardLat] = wards[0].geometry.coordinates[0][0];
-  assert.equal(await tx.lookupWard(wardLat, wardLng), null);
+  assert.equal(wards.length, 225);
+  assert.equal((await tx.lookupWard(12.9352, 77.6245))?.ward_no, 174);
+  assert.equal((await tx.lookupWard(12.9784, 77.6408))?.ward_no, 113);
   const [zoneLng, zoneLat] = digOnceZones[0].geometry.coordinates[0][0];
   assert.equal((await tx.lookupDigOnce(zoneLat, zoneLng)).agency, 'BWSSB');
   const polygonWithHole = [[[0, 0], [8, 0], [8, 8], [0, 8], [0, 0]], [[2, 2], [2, 4], [4, 4], [4, 2], [2, 2]]];
@@ -155,7 +156,7 @@ async function verifyGeography(tx, isolated) {
   closeTo(haversineMeters(base.lat, base.lng, base.lat + degrees(40), base.lng), 40, 0.00001);
   const first = await submitReport(isolated, base);
   assert.notEqual(first.cluster.id, flyover.id);
-  assert.equal(first.cluster.ward_name, 'Whitefield');
+  assert.equal(first.cluster.ward_name, 'Hudi');
   const inside = await submitReport(isolated, { ...base, lat: base.lat + degrees(39.9) });
   assert.equal(inside.cluster.id, first.cluster.id);
   closeTo(inside.cluster.center_lat, base.lat + degrees(39.9) / 2);

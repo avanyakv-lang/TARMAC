@@ -47,6 +47,7 @@ export function errorResponse(error, _req, res, next) {
   if (error instanceof HttpError) {
     return res.status(error.status).json({ error: error.message, ...(error.details === undefined ? {} : { details: error.details }) });
   }
+  if (error.name === 'MulterError') return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: 'Invalid proof upload or file too large' });
   if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
   if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request body exceeds the upload limit' });
   if (error.code === 'REPORT_ID_CONFLICT') return res.status(409).json({ error: error.message });

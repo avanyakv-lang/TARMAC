@@ -20,7 +20,7 @@ const dockItems = [
   { hash: '#citizen-repairs', label: 'repairs', icon: ClipboardList },
   { hash: '#citizen-warranty', label: 'warranty', icon: ShieldCheck },
 ];
-const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED']);
+const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'DIG_ONCE_UPDATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED']);
 
 function readPreference(key, fallback) {
   try { return localStorage.getItem('tarmac.citizen.' + key) ?? fallback; } catch { return fallback; }
@@ -36,6 +36,7 @@ export function CitizenPortal() {
   const [camera, setCamera] = useState(null);
   const [auditResults, setAuditResults] = useState({});
   const [sessionError, setSessionError] = useState(false);
+  const [providers, setProviders] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const device = useCaptureDevice();
   const notify = useToast();
@@ -71,6 +72,15 @@ export function CitizenPortal() {
   }, [refresh, startSession]);
 
   useEffect(warmOfflineShell, []);
+  useEffect(() => {
+    let active = true;
+    const refreshProviders = () => {
+      if (navigator.onLine) api('/health').then((status) => { if (active) setProviders(status); }).catch(() => {});
+    };
+    refreshProviders();
+    const timer = window.setInterval(refreshProviders, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   function selectLanguage(value) {
     remember('language', value);
@@ -108,9 +118,9 @@ export function CitizenPortal() {
       if (!navigator.onLine) throw messageError('auditOffline');
       const result = await citizenPost('/tenders/' + camera.target.tender.id + '/warranty-checkin', { capture: report.capture })
         .catch((error) => { throw messageError(retryable(error) && !navigator.onLine ? 'auditOffline' : 'auditIssue'); });
-      const title = result.released ? 'auditSuccess' : 'auditHeld';
+      const title = result.released ? 'auditSuccess' : result.payment_pending ? 'auditOrder' : 'auditHeld';
       setAuditResults((state) => ({ ...state, [camera.target.id]: result }));
-      notify({ title: t[title], message: result.contractor ? t.auditTrust(result.contractor.trust_score) : undefined, tone: result.released ? 'success' : 'info' });
+      notify({ title: t[title], message: result.contractor ? t.auditTrust(result.contractor.trust_score) : undefined, tone: result.released || result.payment_pending ? 'success' : 'info' });
       refresh();
       return { title, verification: result.verification, trust: result.contractor?.trust_score };
     }
@@ -178,6 +188,7 @@ export function CitizenPortal() {
               </span>}
               {pendingCount > 0 && <button onClick={sync} type="button" className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-blue-900" disabled={!isOnline}>{t.queuedCount(pendingCount)}</button>}
             </div>
+            {providers?.provider_status && <ProviderHealth health={providers} t={t} />}
           </div>
         </GlassCard>
 
@@ -329,4 +340,20 @@ function warmOfflineShell() {
     })
     .catch(() => { /* IndexedDB queueing remains available if shell caching is unavailable. */ });
   return () => { active = false; };
+}
+
+function ProviderHealth({ health, t }) {
+  const { agnes, weather, geocoder, payments, wards_loaded } = health.provider_status;
+  const connection = health.provider_details?.payment_connection;
+  const paymentText = payments === 'simulated' ? t.simulated : connection === 'error' ? t.unavailable : connection === 'live' ? t.testConnected : t.testConfigured;
+  return <details className="max-w-md text-xs text-slate-700">
+    <summary className="w-fit cursor-pointer font-semibold">{t.providers}</summary>
+    <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-xl bg-white/80 p-2.5">
+      <dt>Agnes</dt><dd>{t[agnes]}</dd>
+      <dt>{t.forecast}</dt><dd>{t[weather]}</dd>
+      <dt>{t.streetLookup}</dt><dd>{t[geocoder]}</dd>
+      <dt>{t.payment}</dt><dd>{paymentText}</dd>
+      <dt>{t.wardLayer}</dt><dd>{wards_loaded}</dd>
+    </dl>
+  </details>;
 }

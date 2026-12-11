@@ -1,10 +1,8 @@
-import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
+import './config/env.js';
 import { createApiServer } from './app.js';
 
-dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 
-const host = 'localhost';
+const host = process.env.HOST || 'localhost';
 const port = Number(process.env.PORT ?? 5000);
 const api = await createApiServer();
 

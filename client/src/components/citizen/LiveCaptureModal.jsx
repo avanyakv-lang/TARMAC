@@ -92,12 +92,12 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
     }
   }
 
-  function toggleSimulation(event) {
+  function toggleSimulation() {
     setIssue(null);
     setViewReady(false);
     setDemoReady(false);
-    setSimulated(event.target.checked);
-    if (event.target.checked) device.suspendCamera();
+    setSimulated(!simulated);
+    if (!simulated) device.suspendCamera();
   }
 
   const cameraStatus = !simulated && (device.camera === 'unavailable' || device.camera === 'insecure')
@@ -132,27 +132,26 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
             <span>{t.hash} <b className="font-mono text-ink">{photo.hash}</b></span>
             {receipt?.verification && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">
-              {receipt.verification.verification_source === 'demo' ? t.detectorDemo : t.detectorLive}
+              {t.detectorEngines[receipt.verification.verification_source] ?? t.detectorLive}
             </span>}
           </div>
         ) : (
           <>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-700">
-              <Video size={16} className="text-blue-700" aria-hidden="true" />
-              <span className="flex-1">{t.demoCamera}</span>
-              <input type="checkbox" role="switch" checked={simulated} onChange={toggleSimulation} className="size-5 accent-civic" />
-            </label>
+            <button type="button" aria-pressed={simulated} onClick={toggleSimulation}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-slate-600 underline decoration-slate-400 underline-offset-4 hover:text-blue-800">
+              <Video size={14} aria-hidden="true" />{simulated ? t.cameraRealLink : t.cameraTestLink}
+            </button>
             {cameraStatus && <p role="status" className="text-xs leading-5 text-slate-600">{cameraStatus}</p>}
             {!simulated && (device.camera === 'idle' || device.camera === 'unavailable') && <GlowButton variant="secondary" onClick={device.startCamera}>{t.openCamera}</GlowButton>}
             <Telemetry gps={gps} gpsWeak={gpsWeak} device={device} preset={preset} t={t} />
-            <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+            {simulated && <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
               {t.presets}
               <select value={preset} onChange={(event) => setPreset(event.target.value)} className="min-h-10 max-w-full rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-ink">
                 <option value="">{t.deviceGps}</option>
                 {isAudit && <option value="repair">{t.repairGps}</option>}
                 {Object.keys(presets).map((name) => <option key={name} value={name}>{t.wards[name]}</option>)}
               </select>
-            </label>
+            </label>}
 
             {!isAudit && <div className="space-y-3">
               <ChoiceChips title={t.elevation} options={t.elevations} value={elevation} setValue={setElevation} />

@@ -1,14 +1,17 @@
 import { Router } from 'express';
+import multer from 'multer';
+import { maxImageBytes } from '../services/imageAnalysis.js';
+import { milestoneMode } from '../services/escrowService.js';
 import { placeBid } from '../services/biddingService.js';
 import { submitReport } from '../services/clusterService.js';
 import { slaEvent, timeWarp } from '../services/slaService.js';
 import {
   approveCompletion, approveTender, awardTender, proofSite, submitProof,
-  warrantyCheckIn, warrantyContext, withWorkflow,
+  warrantyCheckIn, warrantyContext, warrantyReceipt, withWorkflow,
 } from '../services/tenderWorkflow.js';
 import { choice, found, number, payload, recordId, requireThat } from '../utils/http.js';
 
-export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode }) {
+export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, broadcast, demoMode }) {
   const router = Router();
   const govt = auth.roles('govt');
   const citizen = auth.roles('citizen');
@@ -31,10 +34,13 @@ export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode
     const { capture, verification } = await vision.verifyCitizen(body.capture ?? body, body.defect_type, { offlineQueued: body.offline_queued });
     requireThat(!verification.spam_filtered && verification.defects_remaining.includes(body.defect_type),
       422, 'Image failed road-defect verification', verification);
+    const location = capture.simulated ? { geocode_source: 'fallback' } : await geocoder.reverse(capture.lat, capture.lng);
     const result = await submitReport(store, {
       id, user_id: req.user.id, lat: capture.lat, lng: capture.lng, bearing,
       elevation_type: elevation, image_data_url: capture.image_data_url,
-      defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea, road_name: body.road_name?.trim(),
+      defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea,
+      road_name: location.road_name ?? (demoMode ? body.road_name?.trim() : undefined),
+      neighborhood: location.neighborhood, geocode_source: location.geocode_source,
     });
     if (!result.duplicate) {
       broadcast('REPORT_CREATED', { report_id: result.report.id, cluster_id: result.cluster.id, ward_name: result.report.ward_name });
@@ -59,7 +65,8 @@ export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode
     await mutate(async (tx) => {
       const latest = await found(tx, 'clusters', id, 'Cluster');
       requireThat(latest.status === snapshot.cluster.status && latest.priority === snapshot.cluster.priority
-        && latest.report_count === snapshot.cluster.report_count, 409, 'Cluster changed during analysis. Request a new brief');
+        && latest.report_count === snapshot.cluster.report_count
+        && latest.dig_once_conflict?.zone_id === snapshot.cluster.dig_once_conflict?.zone_id, 409, 'Cluster changed during analysis. Request a new brief');
       await tx.update('clusters', id, { ai_brief: { ...brief, analyzed_report_count: latest.report_count } });
     });
     res.json(brief);
@@ -85,22 +92,22 @@ export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode
   router.post('/tenders/:id/award', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
     const body = payload(req.body);
-    const result = await mutate((tx) => awardTender(tx, id, recordId(body.bid_id, 'Bid ID')));
+    const result = await mutate((tx) => awardTender(tx, id, recordId(body.bid_id, 'Bid ID'), escrow));
     if (!result.duplicate) emitEscrow(broadcast, id, result.milestones.find(({ stage }) => stage === 'mobilization_30'));
     res.json(result);
   });
 
-  router.post('/tenders/:id/submit-proof', contractor, async (req, res) => {
+  router.post('/tenders/:id/submit-proof', contractor, multipartProof, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
     const body = payload(req.body);
     const site = await store.transaction((tx) => proofSite(tx, id, req.user.id));
-    const evidence = await vision.verifyProof(body.before, body.after, site, { simulateFraud: body.simulateFraud });
+    const evidence = await vision.verifyProof(proofCapture(req, body, 'before'), proofCapture(req, body, 'after'), site);
     res.json(await mutate((tx) => submitProof(tx, id, req.user.id, evidence)));
   });
 
   router.post('/tenders/:id/approve-completion', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
-    const result = await mutate((tx) => approveCompletion(tx, id, { demoMode }));
+    const result = await mutate((tx) => approveCompletion(tx, id, escrow));
     if (!result.duplicate) emitEscrow(broadcast, id, result.milestone);
     res.json(result);
   });
@@ -108,13 +115,13 @@ export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode
   router.post('/tenders/:id/warranty-checkin', citizen, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
     const context = await store.transaction((tx) => warrantyContext(tx, id));
-    if (context.duplicate) return res.json({ tender: context.tender, milestone: context.warranty, released: true, duplicate: true });
+    if (context.duplicate) return res.json(warrantyReceipt(context.tender, context.warranty, true));
 
     const body = payload(req.body);
     const evidence = await vision.verifyWarranty(body.capture ?? body, context.site);
-    const result = await mutate((tx) => warrantyCheckIn(tx, id, evidence));
+    const result = await mutate((tx) => warrantyCheckIn(tx, id, evidence, escrow));
     if (!result.duplicate) {
-      if (result.released) emitEscrow(broadcast, id, result.milestone);
+      if (result.released || result.payment_pending) emitEscrow(broadcast, id, result.milestone);
       else broadcast('WARRANTY_TRIGGERED', { tender_id: id, reason: 'defects_remaining' });
     }
     return res.json(result);
@@ -137,9 +144,29 @@ export function workflowRoutes({ store, auth, agnes, vision, broadcast, demoMode
 }
 
 function emitEscrow(broadcast, tenderId, milestone) {
-  broadcast('ESCROW_RELEASED', {
+  broadcast(milestone.status === 'order_created' ? 'ESCROW_ORDER_CREATED' : 'ESCROW_RELEASED', {
     tender_id: tenderId, milestone_id: milestone.id, stage: milestone.stage,
     percentage: milestone.percentage, amount_inr: milestone.amount_inr,
-    razorpay_payout_id: milestone.razorpay_payout_id,
+    razorpay_payout_id: milestone.razorpay_payout_id, razorpay_order_id: milestone.razorpay_order_id,
+    mode: milestoneMode(milestone),
   });
+}
+
+const uploads = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxImageBytes, files: 2, fields: 4, fieldSize: 16000 } })
+  .fields([{ name: 'before_image', maxCount: 1 }, { name: 'after_image', maxCount: 1 }]);
+
+function multipartProof(req, res, next) {
+  if (req.is('multipart/form-data')) uploads(req, res, next);
+  else next();
+}
+
+function proofCapture(req, body, key) {
+  let value = body[key];
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch { requireThat(false, 400, key + ' capture metadata must be valid JSON'); }
+  }
+  return {
+    ...payload(value), image_data_url: value.image_data_url ?? body[key + '_image_url'],
+    upload: req.files?.[key + '_image']?.[0],
+  };
 }

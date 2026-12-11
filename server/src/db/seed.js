@@ -1,5 +1,5 @@
 import { attachReport } from '../services/clusterService.js';
-import { DEMO_CITIZEN_ID, rates } from './reference.js';
+import { DEMO_CITIZEN_ID, digOnceZones, rates, scheduledDate } from './reference.js';
 
 const id = (group, number) => group + '0000000-0000-4000-8000-' + String(number).padStart(12, '0');
 const day = 24 * 60 * 60 * 1000;
@@ -11,7 +11,7 @@ const demo = {
 
 const people = [
   { id: DEMO_CITIZEN_ID, name: 'Aarav Sharma', email: 'aarav@demo.tarmac.test', role: 'citizen' },
-  { id: id('1', 2), name: 'Er. Rajesh Gowda, Ward 151', email: 'rajesh@demo.tarmac.test', role: 'govt', ward_assigned: 'Koramangala' },
+  { id: id('1', 2), name: 'Er. Rajesh Gowda, Ward 174', email: 'rajesh@demo.tarmac.test', role: 'govt', ward_assigned: 'Koramangala' },
   { id: demo.starter, name: 'Namma Infra Works', email: 'namma@demo.tarmac.test', role: 'contractor', kyc_tier: 1, completed_jobs_count: 0 },
   { id: demo.certified, name: 'Deccan Roadways Pvt Ltd', email: 'deccan@demo.tarmac.test', role: 'contractor', kyc_tier: 2, completed_jobs_count: 34, trust_score: 91 },
   { id: demo.lowTrust, name: 'QuickPatch Associates', email: 'quickpatch@demo.tarmac.test', role: 'contractor', kyc_tier: 1, completed_jobs_count: 7, trust_score: 44 },
@@ -39,6 +39,13 @@ export async function seedStore(store) {
       users.set(user.id, user);
     }
 
+    for (const [index, feature] of digOnceZones.entries()) {
+      const { agency, work_type, advice, schedule_offset_days } = feature.properties;
+      await tx.insert('dig_once_zones', {
+        id: id('7', index + 1), agency, work_type, advice, geometry: feature.geometry,
+        scheduled_date: scheduledDate(tx.now, schedule_offset_days),
+      });
+    }
     let reportNumber = 1;
     for (const [index, road] of roads.entries()) {
       const clusterId = id('2', index + 1);
@@ -132,7 +139,6 @@ async function seedTenders(tx, users) {
   const proof = {
     before_image_url: thumbnail('alligator_cracking'),
     after_image_url: thumbnail('repaired'),
-    bg_match_confidence: 0.96,
     defects_detected: [],
   };
   const milestones = [

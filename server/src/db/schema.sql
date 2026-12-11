@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS milestones (
     (stage = 'warranty_20' AND percentage = 20)
   ),
   amount_inr numeric(14,2) NOT NULL CHECK (amount_inr >= 0),
-  status text NOT NULL DEFAULT 'locked' CHECK (status IN ('locked', 'pending_approval', 'released')),
+  status text NOT NULL DEFAULT 'locked' CHECK (status IN ('locked', 'pending_approval', 'released', 'order_created')),
   razorpay_payout_id text,
   before_image_url text,
   after_image_url text,
@@ -141,3 +141,47 @@ CREATE INDEX IF NOT EXISTS reports_user_idx ON reports (user_id);
 CREATE INDEX IF NOT EXISTS tenders_cluster_idx ON tenders (cluster_id);
 CREATE INDEX IF NOT EXISTS tenders_contractor_idx ON tenders (contractor_id);
 CREATE INDEX IF NOT EXISTS bids_contractor_idx ON bids (contractor_id);
+
+CREATE TABLE IF NOT EXISTS dig_once_zones (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  agency text NOT NULL,
+  work_type text NOT NULL,
+  scheduled_date text NOT NULL,
+  advice text NOT NULL,
+  geometry jsonb NOT NULL,
+  geom geometry(MultiPolygon, 4326) GENERATED ALWAYS AS (
+    ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(geometry), 4326))
+  ) STORED CHECK (ST_IsValid(geom) AND NOT ST_IsEmpty(geom)),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS dig_once_zones_geom_gist ON dig_once_zones USING gist (geom);
+
+ALTER TABLE reports
+  ADD COLUMN IF NOT EXISTS road_name text,
+  ADD COLUMN IF NOT EXISTS neighborhood text,
+  ADD COLUMN IF NOT EXISTS geocode_source text,
+  ADD COLUMN IF NOT EXISTS ward_no integer,
+  ADD COLUMN IF NOT EXISTS ward_system text;
+ALTER TABLE clusters
+  ADD COLUMN IF NOT EXISTS neighborhood text,
+  ADD COLUMN IF NOT EXISTS geocode_source text,
+  ADD COLUMN IF NOT EXISTS ward_no integer,
+  ADD COLUMN IF NOT EXISTS ward_system text;
+ALTER TABLE milestones
+  ADD COLUMN IF NOT EXISTS payment_mode text,
+  ADD COLUMN IF NOT EXISTS razorpay_order_id text,
+  ADD COLUMN IF NOT EXISTS authorized_at timestamptz;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'milestones'::regclass AND conname = 'milestones_status_check'
+      AND pg_get_constraintdef(oid) NOT LIKE '%order_created%'
+  ) THEN
+    ALTER TABLE milestones DROP CONSTRAINT milestones_status_check;
+    ALTER TABLE milestones ADD CONSTRAINT milestones_status_check
+      CHECK (status IN ('locked', 'pending_approval', 'released', 'order_created'));
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS milestones_razorpay_order_idx ON milestones (razorpay_order_id)
+  WHERE razorpay_order_id IS NOT NULL;
