@@ -1,0 +1,36 @@
+.govt-map-tooltip {
+  border: 1px solid rgb(255 255 255 / .8);
+  border-radius: 12px;
+  background: rgb(255 255 255 / .92);
+  backdrop-filter: blur(12px);
+  color: #0b0f19;
+  padding: 8px 12px;
+}
+.govt-cluster-pin {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.govt-pin-dot {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--pin);
+  box-shadow: 0 1px 5px #0f172a55;
+}
+.govt-pin-count {
+  border-radius: 999px;
+  background: white;
+  padding: 1px 5px;
+  color: #0b0f19;
+  font-weight: 800;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .govt-pin-pulse { animation: govt-pulse 2.6s ease-out infinite; }
+}
+@keyframes govt-pulse {
+  0% { outline: 2px solid var(--pin); outline-offset: 1px; }
+  75%, 100% { outline: 2px solid transparent; outline-offset: 9px; }
+}

@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Plus, Radio, ShieldCheck } from 'lucide-react';
+import { api } from '../lib/citizenApi.js';
+import { useCivicSocket } from '../lib/civicSocket.js';
+import { GlassCard } from '../components/ui/GlassCard.jsx';
+import { GlowButton } from '../components/ui/GlowButton.jsx';
+import { BengaluruMap } from '../components/govt/BengaluruMap.jsx';
+import { CopilotInspector } from '../components/govt/CopilotInspector.jsx';
+import { DigOnceModal } from '../components/govt/DigOnceModal.jsx';
+import { OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
+import { clusterName, ensureGovt, govtRequest } from '../components/govt/govtApi.js';
+import '../components/govt/govt.css';
+
+const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED']);
+const wardRequests = new Map();
+function loadWards(layer) {
+  if (!wardRequests.has(layer)) wardRequests.set(layer, api('/geo/wards?layer=' + layer).catch((error) => { wardRequests.delete(layer); throw error; }));
+  return wardRequests.get(layer);
+}
+
+export function GovtDashboard() {
+  const [session, setSession] = useState(null);
+  const [authError, setAuthError] = useState('');
+  const [data, setData] = useState({ clusters: [], stats: null, health: null, zones: null });
+  const [layers, setLayers] = useState({ ward: 'gba', clusters: true, zones: true });
+  const [wards, setWards] = useState({});
+  const [selected, setSelected] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState('');
+  const [wardError, setWardError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  const requests = useRef({});
+  const inspector = useRef(null);
+
+  const authenticate = useCallback(() => {
+    setAuthError('');
+    ensureGovt().then(setSession).catch((failure) => setAuthError(failure.message));
+  }, []);
+  useEffect(authenticate, [authenticate]);
+
+  const refresh = useCallback(async () => {
+    const state = requests.current;
+    state.controller?.abort();
+    const controller = new AbortController();
+    state.controller = controller;
+    const paths = { clusters: '/clusters?view=summary', stats: '/dashboard/stats', health: '/health', zones: '/geo/dig-once' };
+    const results = await Promise.allSettled(Object.values(paths).map((path) => api(path, { signal: controller.signal })));
+    if (controller.signal.aborted) return;
+    setData((previous) => ({
+      ...previous,
+      ...Object.fromEntries(Object.keys(paths).flatMap((key, index) => results[index].status === 'fulfilled' ? [[key, results[index].value]] : [])),
+    }));
+    setError(results.some(({ status }) => status === 'rejected') ? 'Some live data could not be refreshed.' : '');
+  }, []);
+  const live = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
+    if (!refreshEvents.has(type)) return;
+    clearTimeout(requests.current.timer);
+    requests.current.timer = setTimeout(refresh, 160);
+  } });
+  useEffect(() => {
+    refresh();
+    const state = requests.current;
+    return () => { state.controller?.abort(); clearTimeout(state.timer); };
+  }, [refresh]);
+  const loadBoundary = useCallback((layer) => {
+    setWardError('');
+    if (layer === 'off') return;
+    loadWards(layer).then((value) => setWards((previous) => ({ ...previous, [layer]: value })))
+      .catch(() => setWardError('Ward boundaries could not be loaded.'));
+  }, []);
+  useEffect(() => { loadBoundary(layers.ward); }, [layers.ward, loadBoundary]);
+
+  const { clusters, stats, health, zones } = data;
+  const queue = clusters.filter(({ status }) => status !== 'closed');
+  const listedCluster = clusters.find(({ id }) => id === selected) ?? queue.find(({ priority }) => priority === 'high') ?? queue[0];
+  const detailId = listedCluster?.id;
+  const cluster = detail && detail.id === detailId ? detail.value : listedCluster;
+  useEffect(() => {
+    if (!detailId) return;
+    const controller = new AbortController();
+    api('/clusters/' + detailId, { signal: controller.signal })
+      .then((value) => { if (!controller.signal.aborted) setDetail({ id: detailId, value }); })
+      .catch(() => { if (!controller.signal.aborted) setDetail(null); });
+    return () => controller.abort();
+  }, [detailId, clusters]);
+  const overdueCandidate = queue.find(({ status, priority, sla_escalated }) => status === 'pending_review' && priority === 'high' && !sla_escalated);
+  const warrantyCandidate = queue.find(({ tender, milestones }) => tender?.status === 'warranty_hold' && milestones?.some((stage) => stage.stage === 'warranty_20' && stage.status === 'locked' && !stage.day50_ready))
+    ?? queue.find(({ tender }) => tender?.status === 'warranty_hold');
+  const ready = queue.filter(({ milestones }) => milestones?.some((stage) => stage.stage === 'warranty_20' && stage.status === 'locked' && stage.day50_ready));
+
+  const select = useCallback((item, reveal = false) => {
+    setSelected(item.id);
+    setFocus({ lat: item.center_lat, lng: item.center_lng });
+    if (reveal && window.innerWidth < 1024) inspector.current?.scrollIntoView({ block: 'start' });
+  }, []);
+  const selectFromMap = useCallback((item) => select(item, true), [select]);
+  async function warp(action, item) {
+    setBusy(action);
+    setNotice('');
+    try {
+      const result = await govtRequest('/demo/time-warp', action === 'breach_sla' ? { action, clusterId: item.id } : { action, tenderId: item.tender.id });
+      setNotice(action === 'breach_sla' ? 'SLA breach escalated to ' + result.escalated_to + ' · ' + clusterName(item) : 'Day-50 Citizen Check-In is open · ' + clusterName(item));
+      select(item);
+      await refresh();
+    } catch (failure) { setNotice(failure.message); }
+    finally { setBusy(''); }
+  }
+  return <div className="space-y-5 sm:space-y-6">
+    <header className="grid items-start gap-4 xl:grid-cols-[1fr_auto]">
+      <div>
+        <p className="eyebrow mb-2">Government command dashboard</p>
+        <h1 className="page-title">Bengaluru Road Operations <span className="text-slate-600">(GBA / BBMP)</span></h1>
+        <div className="mt-4 flex flex-wrap items-start gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
+          <SystemStatus health={health} live={live} refresh={refresh} />
+        </div>
+      </div>
+      <section className="frosted-chrome rounded-3xl p-3 xl:max-w-[30rem]" aria-label="Demo Time-Warp">
+        <h2 className="mb-2 px-1 text-xs font-bold text-slate-700">Demo Time-Warp</h2>
+        <div className="flex flex-wrap gap-2">
+          <GlowButton variant="secondary" disabled={!session || !overdueCandidate || !!busy} loading={busy === 'breach_sla'} onClick={() => warp('breach_sla', overdueCandidate)}>Fast-Forward +49h (SLA Escalation)</GlowButton>
+          <GlowButton variant="secondary" disabled={!session || !warrantyCandidate || !!busy} loading={busy === 'jump_day_50'} onClick={() => warp('jump_day_50', warrantyCandidate)}>Jump to Day 50 (Warranty Audit)</GlowButton>
+        </div>
+        {notice && <p role="status" className="mt-2 text-xs font-semibold text-slate-700">{notice}</p>}
+        {ready.length > 0 && <p className="mt-2 text-xs font-semibold text-emerald-800">Day-50 check-in open · {ready.map(clusterName).join(', ')}</p>}
+      </section>
+    </header>
+    {(error || authError) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+      {authError ? 'Government sign-in · ' + authError : error}<GlowButton variant="secondary" onClick={authError ? authenticate : refresh}>Retry</GlowButton>
+    </div>}
+    <OperationsMetrics stats={stats} />
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.48fr)_minmax(0,1fr)]">
+      <GlassCard className="space-y-3 overflow-hidden p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold tracking-tight">Ward activity map</h2>
+          <GlowButton variant="secondary" disabled={!session} onClick={() => setEditing(true)}><Plus size={15} aria-hidden="true" /> Add Dig-Once Utility Zone</GlowButton>
+        </div>
+        {wardError && <div role="alert" className="flex items-center gap-2 text-sm text-rose-800">{wardError}<GlowButton variant="secondary" onClick={() => loadBoundary(layers.ward)}>Retry</GlowButton></div>}
+        {wards[layers.ward] && <p className="text-xs font-semibold text-slate-600" aria-live="polite">{wards[layers.ward].features.length} ward boundaries loaded</p>}
+        <BengaluruMap {...{ layers, setLayers, zones, clusters, focus }} wards={wards[layers.ward]} onSelect={selectFromMap} />
+        <h3 className="pt-1 text-sm font-bold">Active clusters</h3>
+        <ul className="max-h-64 space-y-1 overflow-auto">
+          {queue.map((item) => <li key={item.id}><button type="button" aria-pressed={item.id === cluster?.id} onClick={() => select(item, true)} className={'flex min-h-10 w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold ' + (item.id === cluster?.id ? 'bg-blue-100 text-blue-900' : 'bg-slate-50 text-slate-700')}>
+            <span>{clusterName(item)}</span><span>{item.sla_escalated ? 'SLA escalated' : item.priority} · {item.upvote_count} upvotes</span>
+          </button></li>)}
+        </ul>
+      </GlassCard>
+      <div ref={inspector} className="min-w-0 scroll-mt-36 lg:scroll-mt-24">
+        <CopilotInspector key={cluster?.id} cluster={cluster} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
+      </div>
+    </div>
+    {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}
+  </div>;
+}
+
+function SystemStatus({ health, live, refresh }) {
+  const providers = health?.provider_status;
+  const details = health?.provider_details;
+  const data = providers ? [
+    ['Agnes AI', providers.agnes], ['Open-Meteo Weather', providers.weather], ['OSM Geocoder', providers.geocoder],
+    ['Razorpay Mode', providers.payments === 'simulated' ? 'Simulated' : details?.payment_connection === 'live' ? 'Test Mode · Connected' : details?.payment_connection === 'error' ? 'Test Mode · Unavailable' : 'Test Mode · Configured'],
+    ['Storage', details?.storage_mode], ['Wards loaded', providers.wards_loaded + ' BBMP · ' + (details?.supplemental_wards_loaded ?? 0) + ' GBA'],
+  ] : [];
+  return <details className="frosted-chrome rounded-2xl px-3 py-2 text-xs text-slate-700" onToggle={(event) => { if (event.currentTarget.open) refresh(); }}>
+    <summary className="flex cursor-pointer items-center gap-2 font-bold text-ink"><Radio size={15} className={live && health ? 'text-emerald-700' : 'text-amber-700'} aria-hidden="true" />Live System Status · {live && health ? 'Connected' : 'Connecting'}</summary>
+    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-2">{data.map(([name, value]) => <div key={name} className="contents"><dt>{name}</dt><dd className="w-fit rounded-full bg-slate-100 px-2 font-semibold">{value ?? 'Unavailable'}</dd></div>)}</dl>
+  </details>;
+}

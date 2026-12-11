@@ -74,7 +74,10 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
 
   router.post('/clusters/:id/approve-tender', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Cluster ID');
-    const result = await mutate((tx) => approveTender(tx, id));
+    const scope = req.body?.repair_scope;
+    requireThat(scope === undefined || (typeof scope === 'string' && scope.trim().length > 0
+      && scope.length <= 4000 && !scope.includes('\u0000')), 400, 'Repair scope must contain 1–4000 characters');
+    const result = await mutate((tx) => approveTender(tx, id, scope?.trim()));
     if (!result.duplicate) broadcast('TENDER_APPROVED', { tender_id: result.tender.id, cluster_id: id, status: result.tender.status });
     res.status(result.duplicate ? 200 : 201).json(result);
   });
@@ -102,7 +105,10 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
     const body = payload(req.body);
     const site = await store.transaction((tx) => proofSite(tx, id, req.user.id));
     const evidence = await vision.verifyProof(proofCapture(req, body, 'before'), proofCapture(req, body, 'after'), site);
-    res.json(await mutate((tx) => submitProof(tx, id, req.user.id, evidence)));
+    const result = await mutate((tx) => submitProof(tx, id, req.user.id, evidence));
+    broadcast('CLUSTER_UPDATED', { cluster_id: result.clusterId ?? result.tender.cluster_id, tender_id: id });
+    requireThat(!result.rejected, 422, 'Completion proof did not pass verification', result.verification);
+    res.json(result);
   });
 
   router.post('/tenders/:id/approve-completion', govt, async (req, res) => {

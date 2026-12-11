@@ -11,7 +11,7 @@ export class ApiError extends Error {
 
 export const retryable = (error) => !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
 
-export async function api(path, { body, token, signal } = {}) {
+export async function api(path, { body, token, signal, method } = {}) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (signal?.aborted) cancel();
@@ -19,7 +19,7 @@ export async function api(path, { body, token, signal } = {}) {
   const limit = setTimeout(cancel, 12000);
   try {
     const response = await fetch('/api' + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -28,6 +28,7 @@ export async function api(path, { body, token, signal } = {}) {
       signal: controller.signal,
       cache: 'no-store',
     });
+    if (response.status === 204) return null;
     const result = await response.json().catch(() => null);
     if (!response.ok || result === null) throw new ApiError(response.ok ? 502 : response.status, result?.error || 'API request failed');
     return result;

@@ -23,7 +23,7 @@ export async function timeWarp(tx, { action, clusterId, tenderId }) {
     : (await tx.list('clusters', { status: 'pending_review', sla_escalated: false }))[0];
   requireThat(selected && selected.status === 'pending_review', 409, 'Only a pending cluster can breach its review SLA');
   if (selected.sla_escalated) return { action, cluster: selected, escalated_to: recipient, duplicate: true };
-  const simulatedNow = new Date(Math.max(Date.parse(tx.now), Date.parse(selected.sla_deadline) + 1000)).toISOString();
+  const simulatedNow = new Date(Math.max(Date.parse(tx.now) + 49 * 3600000, Date.parse(selected.sla_deadline) + 1000)).toISOString();
   return { action, cluster: await escalateSla(tx, selected), escalated_to: recipient, simulated_now: simulatedNow, duplicate: false };
 }
 

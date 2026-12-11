@@ -4,10 +4,11 @@ import { Route, Routes, useLocation } from 'react-router-dom';
 import { GlowButton } from './components/ui/GlowButton.jsx';
 import { TopNav } from './components/ui/TopNav.jsx';
 import { Contractor } from './pages/Contractor.jsx';
-import { Government } from './pages/Government.jsx';
 import { Overview } from './pages/Overview.jsx';
 
 const CitizenPortal = lazy(() => import('./pages/CitizenPortal.jsx').then(({ CitizenPortal }) => ({ default: CitizenPortal })));
+
+const GovtDashboard = lazy(() => import('./pages/GovtDashboard.jsx').then(({ GovtDashboard }) => ({ default: GovtDashboard })));
 
 export function App() {
   const { pathname, hash } = useLocation();
@@ -31,7 +32,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/citizen" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Citizen workspace…</p>}><CitizenPortal /></Suspense>} />
-          <Route path="/govt" element={<Government />} />
+          <Route path="/govt" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Government workspace…</p>}><GovtDashboard /></Suspense>} />
           <Route path="/contractor" element={<Contractor />} />
           <Route path="*" element={<><h1 className="page-title">Page not found</h1><GlowButton to="/" className="mt-5">Back to overview</GlowButton></>} />
         </Routes>

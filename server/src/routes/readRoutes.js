@@ -38,16 +38,18 @@ export function readRoutes({ store, auth, broadcast }) {
       requireThat(typeof ward === 'string' && ward.length > 0 && ward.length <= 200, 400, 'ward is invalid');
       filters.ward_name = ward;
     }
+    const summary = req.query.view === 'summary';
     const clusters = await store.transaction(async (tx) => {
       const rows = await tx.list('clusters', filters);
-      const reports = grouped(await tx.list('reports'), 'cluster_id');
+      const reports = summary ? new Map() : grouped(await tx.list('reports'), 'cluster_id');
       const tenders = grouped(await tx.list('tenders'), 'cluster_id');
       const bids = grouped(await tx.list('bids'), 'tender_id');
       const milestones = grouped(await tx.list('milestones'), 'tender_id');
       return rows.map((cluster) => {
         const [tender] = tenders.get(cluster.id) ?? [];
-        return clusterRecord(cluster, reports.get(cluster.id) ?? [], tender,
-          bids.get(tender?.id) ?? [], milestones.get(tender?.id) ?? []);
+        const stages = milestones.get(tender?.id) ?? [];
+        return clusterRecord(cluster, reports.get(cluster.id) ?? [], tender, bids.get(tender?.id) ?? [],
+          summary ? stages.map(({ before_image_url, after_image_url, day50_citizen_photo, ...stage }) => stage) : stages);
       });
     });
     res.json(clusters);
@@ -85,7 +87,8 @@ export function readRoutes({ store, auth, broadcast }) {
 }
 
 function clusterRecord(cluster, reports, tender, bids, milestones) {
-  const ranked = tender ? bids.map((bid) => exposeBid(tender, bid)) : [];
+  const ranked = tender ? bids.map((bid) => exposeBid(tender, bid)).sort((a, b) => b.composite_score - a.composite_score
+    || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) : [];
   const completion = milestones.find(({ stage }) => stage === 'completion_50');
   const brief = cluster.ai_brief ? { ...cluster.ai_brief } : null;
   if (brief) delete brief.analyzed_report_count;
@@ -156,6 +159,9 @@ async function dashboard(tx) {
       total_reports: reports.length,
       active_clusters: clusters.filter(({ status }) => status !== 'closed').length,
       open_tenders: tenders.filter(({ status }) => status === 'open').length,
+      active_tenders: tenders.filter(({ status }) => ['open', 'awarded', 'proof_submitted', 'warranty_hold'].includes(status)).length,
+      escrow_released_inr: milestones.filter(({ status }) => status === 'released')
+        .reduce((paise, { amount_inr }) => paise + Math.round(amount_inr * 100), 0) / 100,
       repairs_in_progress: clusters.filter(({ status }) => status === 'in_progress').length,
       verified_repairs: completions.length,
       sla_escalations: clusters.filter(({ sla_escalated }) => sla_escalated).length,

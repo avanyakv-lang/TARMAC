@@ -17,7 +17,7 @@ export function withWorkflow(store, operation) {
   });
 }
 
-export async function approveTender(tx, clusterId) {
+export async function approveTender(tx, clusterId, repairScope) {
   const cluster = await found(tx, 'clusters', clusterId, 'Cluster');
   const [existing] = await tx.list('tenders', { cluster_id: cluster.id });
   if (cluster.status === 'tender_open' && existing) return { tender: existing, cluster, duplicate: true };
@@ -28,7 +28,7 @@ export async function approveTender(tx, clusterId) {
 
   const tender = await tx.insert('tenders', {
     cluster_id: cluster.id, title: brief.tender_draft.title, repair_type: brief.repair_type,
-    repair_scope: brief.tender_draft.repair_scope, estimated_area_m2: brief.estimated_area_m2,
+    repair_scope: repairScope ?? brief.tender_draft.repair_scope, estimated_area_m2: brief.estimated_area_m2,
     budget_min: brief.suggested_budget_min, budget_max: brief.suggested_budget_max,
     rate_breakdown: { formula: brief.rate_card_formula, unit_rate_inr: brief.unit_rate_inr },
     base_timeline_days: brief.base_timeline_days, monsoon_delay_days: brief.monsoon_buffer_days,
@@ -90,12 +90,22 @@ export async function proofSite(tx, tenderId, contractorId) {
 }
 
 export async function submitProof(tx, tenderId, contractorId, { before, after, verification }) {
-  await proofSite(tx, tenderId, contractorId);
+  const site = await proofSite(tx, tenderId, contractorId);
   const milestone = await getMilestone(tx, tenderId, COMPLETION);
-  requireThat(milestone.status !== 'released', 409, 'Completion escrow has already been released');
-  requireThat(!verification.spam_filtered && !verification.fraud_alert
-    && verification.bg_match_confidence > minimumBackgroundConfidence && verification.defects_remaining.length === 0,
-  422, 'Completion proof did not pass verification', verification);
+  requireThat(!authorized(milestone), 409, 'Completion escrow has already been released');
+  const passed = !verification.spam_filtered && !verification.fraud_alert
+    && verification.bg_match_confidence > minimumBackgroundConfidence && verification.defects_remaining.length === 0;
+  if (!passed) {
+    // Record the diagnostic while the stage is locked. Preserve any earlier approved-for-review evidence.
+    if (milestone.status === 'locked') {
+      await tx.update('milestones', milestone.id, {
+        bg_match_confidence: verification.bg_match_confidence / 100,
+        defects_detected: verification.defects_remaining,
+        proof_verification: verification,
+      });
+    }
+    return { rejected: true, clusterId: site.id, verification };
+  }
 
   const saved = await tx.update('milestones', milestone.id, {
     status: 'pending_approval', before_image_url: before.image_data_url, after_image_url: after.image_data_url,

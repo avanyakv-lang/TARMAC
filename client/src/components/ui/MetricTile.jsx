@@ -14,9 +14,9 @@ const tones = {
 /**
  * @param {{label: string, value: number, icon: import('lucide-react').LucideIcon,
  *   tone?: keyof typeof tones, delta?: number, deltaIsPositive?: boolean,
- *   sparkline?: number[], suffix?: string, precision?: number}} props
+ *   sparkline?: number[], suffix?: string, precision?: number, valueClassName?: string}} props
  */
-export function MetricTile({ label, value, icon: Icon, tone = 'cyan', delta, deltaIsPositive = delta > 0, sparkline, suffix = '', precision = 0 }) {
+export function MetricTile({ label, value, icon: Icon, tone = 'cyan', delta, deltaIsPositive = delta > 0, sparkline, suffix = '', precision = 0, valueClassName }) {
   const reduceMotion = useReducedMotion();
   const [displayValue, setDisplayValue] = useState(reduceMotion ? value : 0);
   const formatter = new Intl.NumberFormat('en-IN', {
@@ -47,7 +47,7 @@ export function MetricTile({ label, value, icon: Icon, tone = 'cyan', delta, del
       </div>
       <h3 className="mb-2 mt-4 text-xs font-semibold text-slate-600 sm:text-sm">{label}</h3>
       <div className="mt-auto flex items-end justify-between gap-2">
-        <p className="text-[clamp(1.8rem,4vw,2.5rem)] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums">
+        <p className={cn('text-[clamp(1.8rem,4vw,2.5rem)] font-bold leading-none tracking-[-0.03em] text-ink tabular-nums', valueClassName)}>
           <span className="sr-only">{formatter.format(value)}{suffix}</span>
           <span aria-hidden="true">{formatter.format(reduceMotion ? value : displayValue)}{suffix}</span>
         </p>
