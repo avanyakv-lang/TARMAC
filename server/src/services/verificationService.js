@@ -115,7 +115,9 @@ function publicCapture({ image: _image, ...capture }) {
 async function validateCapture(input, now, label, { maxAge = Infinity, site, allowDemo } = {}) {
   const value = payload(input);
   requireThat(allowDemo || (value.simulated !== true && value.demo_location !== true), 403, 'Simulated captures and locations require demo mode');
-  requireThat(value.camera_locked === true || value.capture_source === 'camera', 400, label + ' requires a camera capture');
+  const multipartProof = site && Buffer.isBuffer(value.upload?.buffer) && value.capture_source === 'upload';
+  requireThat(multipartProof || value.camera_locked === true || value.capture_source === 'camera',
+    400, label + ' requires a camera capture or supported multipart proof');
   const lat = number(value.lat, label + '.lat', { min: -90, max: 90 });
   const lng = number(value.lng, label + '.lng', { min: -180, max: 180 });
   if (value.accuracy_m !== undefined) number(value.accuracy_m, label + '.accuracy_m', { max: maxProofDistanceMeters });

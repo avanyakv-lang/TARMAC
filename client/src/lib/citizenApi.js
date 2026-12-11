@@ -3,34 +3,36 @@ let current;
 let loginRequest;
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, details) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 
 export const retryable = (error) => !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
 
-export async function api(path, { body, token, signal, method } = {}) {
+export async function api(path, { body, token, signal, method, timeout = 12000 } = {}) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (signal?.aborted) cancel();
   else signal?.addEventListener('abort', cancel, { once: true });
-  const limit = setTimeout(cancel, 12000);
+  const limit = setTimeout(cancel, timeout);
+  const multipart = body instanceof FormData;
   try {
     const response = await fetch('/api' + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...((body === undefined || multipart) ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: multipart ? body : body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
       cache: 'no-store',
     });
     if (response.status === 204) return null;
     const result = await response.json().catch(() => null);
-    if (!response.ok || result === null) throw new ApiError(response.ok ? 502 : response.status, result?.error || 'API request failed');
+    if (!response.ok || result === null) throw new ApiError(response.ok ? 502 : response.status, result?.error || 'API request failed', result?.details);
     return result;
   } finally {
     clearTimeout(limit);
@@ -68,9 +70,9 @@ function saveSession(session) {
   }
 }
 
-export function ensureCitizen() {
+export function ensureCitizen({ force = false } = {}) {
   const session = readSession();
-  if (valid(session)) return Promise.resolve(session);
+  if (!force && valid(session)) return Promise.resolve(session);
   if (!loginRequest) {
     loginRequest = api('/auth/demo-login', { body: { role: 'citizen' } })
       .then((next) => {

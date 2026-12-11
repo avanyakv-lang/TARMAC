@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { digOnceRoutes } from './digOnceRoutes.js';
-import { isCorridorTender, exposeBid } from '../services/biddingService.js';
+import { isCorridorTender, exposeBid, requiredTenderTier } from '../services/biddingService.js';
 import { warrantyWindow } from '../services/tenderWorkflow.js';
 import { additionalWardLayer, wardLayer } from '../db/reference.js';
 import { choice, found, number, recordId, requireThat } from '../utils/http.js';
@@ -10,7 +10,7 @@ const wardDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
-export function readRoutes({ store, auth, broadcast }) {
+export function readRoutes({ store, auth, broadcast, demoMode }) {
   const router = Router();
 
   router.use(digOnceRoutes({ store, auth, broadcast }));
@@ -68,6 +68,22 @@ export function readRoutes({ store, auth, broadcast }) {
     res.json(detail);
   });
 
+  router.get('/contractor/jobs', auth.roles('contractor'), async (req, res) => {
+    const jobs = await store.transaction(async (tx) => {
+      const tenders = await tx.list('tenders', { contractor_id: req.user.id });
+      return Promise.all(tenders.map(async (tender) => {
+        const cluster = await found(tx, 'clusters', tender.cluster_id, 'Cluster');
+        const milestones = await tx.list('milestones', { tender_id: tender.id });
+        return clusterRecord(cluster, [], tender, [], milestones.map(({ day50_citizen_photo, ...milestone }) => {
+          if (tender.status !== 'completed') return milestone;
+          const { before_image_url, after_image_url, ...ledger } = milestone;
+          return ledger;
+        }));
+      }));
+    });
+    res.set('Cache-Control', 'no-store').json({ user: req.user, jobs, demo_mode: demoMode });
+  });
+
   router.get('/tenders', async (req, res) => {
     const { type, starter, corridor, status } = req.query;
     const filters = {};
@@ -102,7 +118,7 @@ function clusterRecord(cluster, reports, tender, bids, milestones) {
 }
 
 function tenderRecord(tender) {
-  return { ...tender, is_corridor_resurfacing: isCorridorTender(tender) };
+  return { ...tender, is_corridor_resurfacing: isCorridorTender(tender), required_kyc_tier: requiredTenderTier(tender) };
 }
 
 function grouped(rows, key) {

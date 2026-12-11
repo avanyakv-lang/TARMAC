@@ -2,6 +2,11 @@ import { found, number, requireThat } from '../utils/http.js';
 
 export const isCorridorTender = (tender) => tender.repair_type === 'full_road_resurfacing';
 const standardRepairs = new Set(['cold_mix_patch', 'hot_mix_dense_bituminous']);
+
+export function requiredTenderTier(tender) {
+  if (isCorridorTender(tender)) return 2;
+  return tender.is_starter_tier || standardRepairs.has(tender.repair_type) ? 1 : 2;
+}
 const riskNote = 'Abandonment Risk Flagged';
 
 export function exposeBid(tender, bid) {
@@ -15,8 +20,7 @@ export async function placeBid(tx, tenderId, userId, values) {
   requireThat(tender.status === 'open', 409, 'This tender is no longer accepting bids');
   const contractor = await found(tx, 'users', userId, 'Contractor');
   requireThat(contractor.role === 'contractor' && contractor.kyc_tier >= 1, 403, 'Verified contractor KYC is required');
-  const eligible = isCorridorTender(tender) ? contractor.kyc_tier >= 2
-    : tender.is_starter_tier || standardRepairs.has(tender.repair_type) || contractor.kyc_tier >= 2;
+  const eligible = contractor.kyc_tier >= requiredTenderTier(tender);
   requireThat(eligible, 403, 'Tier 2 KYC is required for corridor resurfacing and non-starter specialist work');
   const price = Number(number(values.price_inr, 'price_inr', { min: 0.01, max: 999999999999.99 }).toFixed(2));
   const days = number(values.timeline_days, 'timeline_days', { min: 1, max: 3650, integer: true });

@@ -19,11 +19,11 @@ function save(session) {
   } catch { /* The active tab can retain its session in memory. */ }
 }
 
-export function ensureGovt() {
+export function ensureGovt({ force = false } = {}) {
   if (!current) {
     try { current = JSON.parse(sessionStorage.getItem(key)); } catch { /* Sign in below. */ }
   }
-  if (valid(current)) return Promise.resolve(current);
+  if (!force && valid(current)) return Promise.resolve(current);
   pending ??= api('/auth/demo-login', { body: { role: 'govt' } }).then((session) => {
     if (!valid(session)) throw new Error('Invalid government session');
     save(session);
