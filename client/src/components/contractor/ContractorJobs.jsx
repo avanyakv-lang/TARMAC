@@ -35,7 +35,7 @@ export function ContractorJobs({ jobs, openProof }) {
               const milestone = milestones.find((item) => item.stage === stage);
               const identifier = milestone?.razorpay_order_id || milestone?.razorpay_payout_id;
               return <motion.li layout={!noMotion} key={stage} className={'rounded-xl border p-2.5 text-xs ' + (milestone?.status === 'released' ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50')}>
-                <div className="flex flex-wrap justify-between gap-1 font-bold"><span>{label}</span><span className="font-mono">{milestone ? rupees.format(milestone.amount_inr) : '—'}</span></div>
+                <div className="flex flex-wrap justify-between gap-1 font-bold"><span className="font-mono">{label}</span><span className="font-mono">{milestone ? rupees.format(milestone.amount_inr) : '—'}</span></div>
                 <p className="mt-1 text-slate-700">{stageStatus[milestone?.status] ?? 'Awaiting escrow'}{milestone?.status === 'released' && milestone?.razorpay_payout_id && ' · Simulated payout'}</p>
                 {identifier && <code className="mt-1 block break-all text-[11px]">{identifier}</code>}
               </motion.li>;

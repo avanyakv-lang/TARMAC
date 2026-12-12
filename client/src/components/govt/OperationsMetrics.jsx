@@ -13,7 +13,7 @@ export function OperationsMetrics({ stats }) {
       <MetricTile label="Total Road Reports" value={kpi.total_reports} icon={ClipboardList} />
       <MetricTile label="Active Clusters" value={kpi.active_clusters} icon={Layers3} tone="amber" />
       <MetricTile label="Open / Active Tenders" value={kpi.active_tenders ?? kpi.open_tenders} icon={Activity} tone="cyan" />
-      <MetricTile label="Escrow Released (₹)" value={kpi.escrow_released_inr ?? 0} icon={Wallet} tone="emerald" precision={2} valueClassName="break-all text-[clamp(1.3rem,3vw,2.25rem)]" />
+      <MetricTile label="Escrow Released (₹)" value={kpi.escrow_released_inr ?? 0} icon={Wallet} tone="emerald" precision={2} valueClassName="break-all font-mono text-[clamp(1.3rem,3vw,2.25rem)]" />
     </section>}
     <Suspense fallback={<p role="status" className="rounded-3xl bg-white p-5 text-sm text-slate-600">Loading Road Health Trend...</p>}><RoadHealthTrend chart={chart} /></Suspense>
   </>;

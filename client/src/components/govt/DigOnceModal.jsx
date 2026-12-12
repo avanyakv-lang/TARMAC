@@ -56,7 +56,7 @@ export function DigOnceModal({ zones, onClose, reload }) {
 }
 const input = 'min-h-10 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm';
 function Field({ label, ...props }) {
-  return <label className="grid gap-1 text-sm font-semibold">{label}<input required className={input} {...props} /></label>;
+  return <label className="grid gap-1 text-sm font-semibold">{label}<input required className={input + (props.type === "number" ? " font-mono" : "")} {...props} /></label>;
 }
 function circle(lat, lng, radius) {
   const ring = Array.from({ length: 32 }, (_, i) => {

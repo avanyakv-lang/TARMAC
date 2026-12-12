@@ -17,7 +17,7 @@ const filters = [
   ['starter', 'Tier-1 Starter (≤ ₹50k)'],
   ['corridor', 'Corridor Resurfacing (Tier 2+)'],
 ];
-const events = new Set(['TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'CLUSTER_UPDATED', 'DIG_ONCE_UPDATED', 'WARRANTY_TRIGGERED']);
+const events = new Set(['TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'CLUSTER_UPDATED', 'DIG_ONCE_UPDATED', 'WARRANTY_TRIGGERED', 'DEMO_RESET']);
 const noBids = [];
 const elevation = { ground: 'Ground', flyover: 'Flyover', underpass: 'Underpass' };
 
@@ -64,6 +64,10 @@ export function ContractorPortal() {
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), []);
   const live = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
     if (!events.has(type)) return;
+    if (type === 'DEMO_RESET') {
+      setBidId(null);
+      setProofJob(null);
+    }
     clearTimeout(requests.current.refresh);
     requests.current.refresh = setTimeout(refresh, 140);
   } });
@@ -118,8 +122,8 @@ export function ContractorPortal() {
         <p className="mt-3 text-sm text-slate-600">Bid on Bengaluru roadworks and track your verification, escrow, and warranty milestones.</p>
       </div>
       <div className="frosted-chrome flex flex-wrap gap-1 rounded-3xl p-1.5" role="group" aria-label="Demo contractor">
-        {contractorProfiles.map(({ email, name }) => <GlowButton key={email} variant={session?.user.email === email ? 'primary' : 'secondary'} disabled={!!switching || session?.user.email === email}
-          aria-pressed={session?.user.email === email} loading={switching === email} onClick={() => signIn(email)}>{name}</GlowButton>)}
+        {contractorProfiles.map(({ email, name }) => <GlowButton key={email} variant={session?.user.email === email ? 'primary' : 'secondary'} disabled={!!switching}
+          aria-pressed={session?.user.email === email} loading={switching === email} onClick={() => { if (session?.user.email !== email) signIn(email); }}>{name}</GlowButton>)}
       </div>
     </header>
     {authError && <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-900" role="alert">{authError}</p>}

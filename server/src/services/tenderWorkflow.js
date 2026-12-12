@@ -57,13 +57,15 @@ export async function awardTender(tx, tenderId, bidId, escrow) {
 }
 
 export async function backfillSeedEscrow(store) {
-  await withWorkflow(store, async (tx) => {
-    const tender = await tx.get('tenders', seedWhitefieldTenderId);
-    if (!tender || tender.status !== 'awarded' || !tender.winning_bid_id) return;
-    if ((await tx.list('milestones', { tender_id: tender.id })).length) return;
-    const bid = await found(tx, 'bids', tender.winning_bid_id, 'Seed winning bid');
-    await createEscrow(tx, tender.id, bid.price_inr, bid.created_at);
-  });
+  await withWorkflow(store, seedWhitefieldEscrow);
+}
+
+export async function seedWhitefieldEscrow(tx) {
+  const tender = await tx.get('tenders', seedWhitefieldTenderId);
+  if (!tender || tender.status !== 'awarded' || !tender.winning_bid_id) return;
+  if ((await tx.list('milestones', { tender_id: tender.id })).length) return;
+  const bid = await found(tx, 'bids', tender.winning_bid_id, 'Seed winning bid');
+  await createEscrow(tx, tender.id, bid.price_inr, bid.created_at);
 }
 
 async function createEscrow(tx, tenderId, price, releasedAt, escrow) {

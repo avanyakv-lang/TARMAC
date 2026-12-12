@@ -33,8 +33,8 @@ export function ContractorProfile({ user, jobs }) {
       </div>
     </GlassCard>
     <>
-      <MetricTile label="Total Escrow Released (₹)" value={released} precision={2} icon={Wallet} tone="emerald" valueClassName="break-all text-[clamp(1.25rem,3vw,2.25rem)]" />
-      <MetricTile label="Held in 60-Day Warranty (₹)" value={held} precision={2} icon={ShieldCheck} tone="amber" valueClassName="break-all text-[clamp(1.25rem,3vw,2.25rem)]" />
+      <MetricTile label="Total Escrow Released (₹)" value={released} precision={2} icon={Wallet} tone="emerald" valueClassName="break-all font-mono text-[clamp(1.25rem,3vw,2.25rem)]" />
+      <MetricTile label="Held in 60-Day Warranty (₹)" value={held} precision={2} icon={ShieldCheck} tone="amber" valueClassName="break-all font-mono text-[clamp(1.25rem,3vw,2.25rem)]" />
     </>
   </section>;
 }

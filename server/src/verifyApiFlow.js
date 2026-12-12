@@ -273,25 +273,31 @@ async function run(url, events, otherEvents) {
 async function verifyAgnesHttp(detail, grounded) {
   let providerCalls = 0;
   const service = createAgnesService({
-    apiKey: 'test-key', baseUrl: 'https://agnes.test/v1/', clock,
+    apiKey: 'test-key', baseUrl: 'https://agnes.test/v1/', model: 'agnes-3.0-flash', clock,
     fetchImpl: async (url, options) => {
       if (url instanceof URL) return forecastFetch(url, options);
       providerCalls += 1;
       assert.equal(url, 'https://agnes.test/v1/chat/completions');
       assert.equal(options.headers.Authorization, 'Bearer test-key');
       const sent = JSON.parse(options.body);
-      assert.equal(sent.model, 'agnes-2.5-flash');
+      assert.equal(sent.model, 'agnes-3.0-flash');
       assert.ok(sent.messages[0].content.includes('Ward Engineer sign-off'));
       assert.equal(JSON.parse(sent.messages[1].content).rainy_days.length, 2);
-      return Response.json({ choices: [{ message: { content: JSON.stringify({
+      const output = {
         ...grounded, summary: 'Engineering review found a patchable surface defect.',
         suggested_budget_max: 1, monsoon_buffer_days: 0,
-      }) } }] });
+        tender_draft: { title: 'Patch the road surface', repair_scope: 'Remove loose asphalt and compact the patch.', requires_engineer_signoff: false },
+      };
+      const fenced = '```json\n' + JSON.stringify(output) + '\n```';
+      return Response.json({ choices: [{ message: { content: fenced } }] });
     },
   });
-  const live = await service.generateEngineeringBrief({ cluster: detail, reports: detail.reports });
+  const live = await service.generateEngineeringBrief({ cluster: { ...detail, dig_once_conflict: null }, reports: detail.reports });
   assert.equal(providerCalls, 1);
-  assert.equal(live.ai_source, 'agnes-2.5-flash');
+  assert.equal(live.ai_source, 'agnes-3.0-flash');
+  assert.equal(service.status().agnes, 'live');
+  assert.equal(live.tender_draft.title, 'Patch the road surface');
+  assert.equal(live.tender_draft.requires_engineer_signoff, true);
   assert.equal(live.suggested_budget_max, grounded.suggested_budget_max);
   assert.equal(live.monsoon_buffer_days, 2);
 

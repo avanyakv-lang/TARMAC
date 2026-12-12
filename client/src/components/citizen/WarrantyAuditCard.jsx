@@ -36,8 +36,8 @@ export function WarrantyAuditCard({ cluster, receipt, t, onOpen }) {
       <h3 className="mt-3 text-lg font-bold leading-tight tracking-tight">{cluster.road_name || t.unnamedRoad}</h3>
       {verified ? (
         <motion.div initial={{ opacity: 0.75, y: 3 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900" role="status">
-          <p className="font-bold">{paymentPending ? t.auditOrder : t.auditSuccess}</p>
-          {receipt?.contractor && <p className="mt-1 text-sm">{t.auditTrust(receipt.contractor.trust_score)}</p>}
+          <p className="font-mono font-bold">{paymentPending ? t.auditOrder : t.auditSuccess}</p>
+          {receipt?.contractor && <p className="mt-1 font-mono text-sm">{t.auditTrust(receipt.contractor.trust_score)}</p>}
           {payout && <code aria-label={paymentPending ? t.testOrder : t.payout} className="mt-1.5 block break-all font-mono text-xs">{payout}</code>}
         </motion.div>
       ) : (

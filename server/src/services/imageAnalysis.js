@@ -103,21 +103,31 @@ function imageDimensions(data, type) {
   return null;
 }
 
+function cameraSceneHeight({ width, height, data }) {
+  // Match the 4:3 citizen capture layout. The watermark has an uninterrupted ink
+  // margin on both sides even where the GPS text changes or crosses a scanline.
+  if (width < 480 || width > 1280 || Math.abs(width * 3 / 4 - height) > 1) return height;
+  const band = Math.round(width * 0.026) * 2 + Math.round(width * 0.025) * 3.7;
+  const top = Math.floor(height - band);
+  const ink = (x, y) => {
+    const n = (y * width + x) * 4;
+    return data[n] <= 18 && data[n + 1] >= 7 && data[n + 1] <= 24 && data[n + 2] >= 17 && data[n + 2] <= 34;
+  };
+  const margin = [0.008, 0.016, 0.984, 0.992].map((fraction) => Math.floor(width * fraction));
+  const rows = [0.12, 0.34, 0.56, 0.78, 0.95].map((fraction) => top + Math.floor(band * fraction));
+  if (!rows.every((y) => margin.every((x) => ink(x, y)))) return height;
+
+  // Look for the ink band across the width away from the three lines of text.
+  const probe = height - 3;
+  for (let x = 0; x < width; x += Math.floor(width / 16)) {
+    if (!ink(x, probe)) return height;
+  }
+  return top;
+}
+
 function sample(bitmap) {
   const { width, height, data } = bitmap;
-  let usableHeight = height;
-  // Citizen camera evidence includes an ink-colored telemetry strip. Exclude it from the scene.
-  const stripRow = (y) => {
-    let pixels = 0;
-    for (let x = 0; x < width; x += Math.max(1, Math.floor(width / 48))) {
-      const n = (y * width + x) * 4;
-      if (data[n] <= 16 && data[n + 1] >= 9 && data[n + 1] <= 22 && data[n + 2] >= 19 && data[n + 2] <= 32) pixels += 1;
-    }
-    return pixels >= 38;
-  };
-  if (stripRow(height - 2)) {
-    while (usableHeight > height * 0.78 && stripRow(usableHeight - 2)) usableHeight -= 1;
-  }
+  const usableHeight = cameraSceneHeight(bitmap);
 
   // Normalize without distorting the camera's aspect ratio.
   const cropWidth = Math.min(width, usableHeight * W / H);

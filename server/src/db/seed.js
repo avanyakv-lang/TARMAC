@@ -1,4 +1,5 @@
 import { attachReport } from '../services/clusterService.js';
+import { seedWhitefieldEscrow } from '../services/tenderWorkflow.js';
 import { DEMO_CITIZEN_ID, digOnceZones, rates, scheduledDate } from './reference.js';
 
 const id = (group, number) => group + '0000000-0000-4000-8000-' + String(number).padStart(12, '0');
@@ -28,10 +29,13 @@ const roads = [
 const offsets = [[0, 0], [0.00010, -0.00011], [-0.00008, 0.00013], [0.00014, 0.00009], [-0.00011, -0.00010], [0.00005, 0.00017]];
 const defects = ['pothole', 'alligator_cracking', 'edge_break', 'waterlogging'];
 
-export async function seedStore(store) {
+export async function seedStore(store, { reset = false } = {}) {
   return store.transaction(async (tx) => {
     await tx.lockSeed();
-    if (await tx.get('users', DEMO_CITIZEN_ID)) return { seeded: false };
+    if (reset) {
+      if (!['json', 'memory'].includes(store.mode)) throw new Error('Demo reset requires JSON or memory storage');
+      tx.clearDemoLedger();
+    } else if (await tx.get('users', DEMO_CITIZEN_ID)) return { seeded: false };
 
     const users = new Map();
     for (const person of people) {
@@ -72,7 +76,8 @@ export async function seedStore(store) {
     }
 
     await seedTenders(tx, users);
-    return { seeded: true };
+    await seedWhitefieldEscrow(tx);
+    return { seeded: true, cluster_count: roads.length };
   });
 }
 

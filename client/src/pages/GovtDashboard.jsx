@@ -11,7 +11,7 @@ import { OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
 import { clusterName, ensureGovt, govtRequest } from '../components/govt/govtApi.js';
 import '../components/govt/govt.css';
 
-const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED']);
+const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED', 'DEMO_RESET']);
 const wardRequests = new Map();
 function loadWards(layer) {
   if (!wardRequests.has(layer)) wardRequests.set(layer, api('/geo/wards?layer=' + layer).catch((error) => { wardRequests.delete(layer); throw error; }));
@@ -28,6 +28,7 @@ export function GovtDashboard() {
   const [detail, setDetail] = useState(null);
   const [focus, setFocus] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [inspectorVersion, setInspectorVersion] = useState(0);
   const [error, setError] = useState('');
   const [wardError, setWardError] = useState('');
   const [busy, setBusy] = useState('');
@@ -57,6 +58,13 @@ export function GovtDashboard() {
   }, []);
   const live = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
     if (!refreshEvents.has(type)) return;
+    if (type === 'DEMO_RESET') {
+      setSelected(null);
+      setDetail(null);
+      setFocus(null);
+      setEditing(false);
+      setInspectorVersion((version) => version + 1);
+    }
     clearTimeout(requests.current.timer);
     requests.current.timer = setTimeout(refresh, 160);
   } });
@@ -108,6 +116,21 @@ export function GovtDashboard() {
     } catch (failure) { setNotice(failure.message); }
     finally { setBusy(''); }
   }
+  async function resetDemo() {
+    if (!window.confirm('Reset the demo ledger to five fresh Bengaluru clusters? Demo reports, bids, and edits will be cleared.')) return;
+    setBusy('reset');
+    setNotice('');
+    try {
+      const result = await govtRequest('/demo/reset');
+      setSelected(null);
+      setDetail(null);
+      setFocus(null);
+      setInspectorVersion((version) => version + 1);
+      setNotice('Demo reset · ' + result.cluster_count + ' fresh clusters restored');
+      await refresh();
+    } catch (failure) { setNotice(failure.message); }
+    finally { setBusy(''); }
+  }
   return <div className="space-y-5 sm:space-y-6">
     <header className="grid items-start gap-4 xl:grid-cols-[1fr_auto]">
       <div>
@@ -118,15 +141,16 @@ export function GovtDashboard() {
           <SystemStatus health={health} live={live} refresh={refresh} />
         </div>
       </div>
-      <section className="frosted-chrome rounded-3xl p-3 xl:max-w-[30rem]" aria-label="Demo Time-Warp">
+      {health?.demo_mode && <section className="frosted-chrome rounded-3xl p-3 xl:max-w-[30rem]" aria-label="Demo Time-Warp">
         <h2 className="mb-2 px-1 text-xs font-bold text-slate-700">Demo Time-Warp</h2>
         <div className="flex flex-wrap gap-2">
           <GlowButton variant="secondary" disabled={!session || !overdueCandidate || !!busy} loading={busy === 'breach_sla'} onClick={() => warp('breach_sla', overdueCandidate)}>Fast-Forward +49h (SLA Escalation)</GlowButton>
           <GlowButton variant="secondary" disabled={!session || !warrantyCandidate || !!busy} loading={busy === 'jump_day_50'} onClick={() => warp('jump_day_50', warrantyCandidate)}>Jump to Day 50 (Warranty Audit)</GlowButton>
         </div>
+        {health.demo_reset_available && <GlowButton variant="ghost" className="mt-1 text-xs" disabled={!session || !!busy} loading={busy === 'reset'} onClick={resetDemo}>Reset Demo Data</GlowButton>}
         {notice && <p role="status" className="mt-2 text-xs font-semibold text-slate-700">{notice}</p>}
         {ready.length > 0 && <p className="mt-2 text-xs font-semibold text-emerald-800">Day-50 check-in open · {ready.map(clusterName).join(', ')}</p>}
-      </section>
+      </section>}
     </header>
     {(error || authError) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
       {authError ? 'Government sign-in · ' + authError : error}<GlowButton variant="secondary" onClick={authError ? authenticate : refresh}>Retry</GlowButton>
@@ -148,7 +172,7 @@ export function GovtDashboard() {
         </ul>
       </GlassCard>
       <div ref={inspector} className="min-w-0 scroll-mt-36 lg:scroll-mt-24">
-        <CopilotInspector key={cluster?.id} cluster={cluster} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
+        <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>
     {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}

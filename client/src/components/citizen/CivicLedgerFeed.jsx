@@ -149,7 +149,7 @@ function MoneyTracker({ tender, milestones, t }) {
           {milestoneNames.map((stage, index) => {
             const milestone = milestones.find((item) => item.stage === stage);
             return <li key={stage} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1.5 text-[11px] text-slate-700">
-              <span className="font-semibold">{t.releases[index]}</span>
+              <span className="font-mono font-semibold">{t.releases[index]}</span>
               {milestone?.razorpay_order_id
                 ? <span className="max-w-full rounded-md bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-800">{t.testOrder} <code className="break-all font-mono text-[10px]">{milestone.razorpay_order_id}</code></span>
                 : milestone?.status === 'released' && milestone.razorpay_payout_id

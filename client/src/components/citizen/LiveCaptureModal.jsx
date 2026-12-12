@@ -241,7 +241,7 @@ function DetectionOverlay({ verification, t }) {
       <div key={index} className="absolute rounded-md border-2 border-emerald-300 shadow-[0_0_0_1px_rgba(6,78,59,0.45)]"
         style={{ left: x1 * 100 + '%', top: y1 * 100 + '%', width: (x2 - x1) * 100 + '%', height: (y2 - y1) * 100 + '%' }}>
         <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-emerald-950 px-1.5 py-0.5 text-[10px] font-bold text-white">
-          {t.defects[label]} {Math.round(confidence * 100)}%
+          {t.defects[label]} <span className="font-mono">{Math.round(confidence * 100)}%</span>
         </span>
       </div>
     ))}

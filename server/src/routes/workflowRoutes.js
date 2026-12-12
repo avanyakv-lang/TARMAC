@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { seedStore } from '../db/seed.js';
 import multer from 'multer';
 import { maxImageBytes } from '../services/imageAnalysis.js';
 import { milestoneMode } from '../services/escrowService.js';
@@ -11,7 +12,7 @@ import {
 } from '../services/tenderWorkflow.js';
 import { choice, found, number, payload, recordId, requireThat } from '../utils/http.js';
 
-export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, broadcast, demoMode }) {
+export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }) {
   const router = Router();
   const govt = auth.roles('govt');
   const citizen = auth.roles('citizen');
@@ -132,6 +133,14 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
     }
     return res.json(result);
   });
+
+  if (demoResetEnabled) {
+    router.post('/demo/reset', govt, async (_req, res) => {
+      const result = await seedStore(store, { reset: true });
+      broadcast('DEMO_RESET', { cluster_count: result.cluster_count });
+      res.set('Cache-Control', 'no-store').json(result);
+    });
+  }
 
   router.post('/demo/time-warp', govt, async (req, res) => {
     requireThat(demoMode, 404, 'Route not found');

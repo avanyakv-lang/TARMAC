@@ -50,7 +50,7 @@ export function ProofComparison({ before, after, verification }) {
     </>}
     {Number.isFinite(score) && <div className="flex flex-wrap items-center gap-2" aria-live="polite">
       <span className={'rounded-full px-3 py-1 text-xs font-bold ' + (fraud ? 'bg-rose-100 text-rose-900' : matched ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900')}>
-        Background Match Confidence · {score}% · {fraud ? 'Fraud flag' : matched ? 'Verified' : 'Proof did not pass'}
+        Background Match Confidence · <span className="font-mono">{score}%</span> · {fraud ? 'Fraud flag' : matched ? 'Verified' : 'Proof did not pass'}
       </span>
       {verification.defects_remaining && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{verification.defects_remaining.length} remaining defects{verification.defects_remaining.length > 0 && ' · ' + verification.defects_remaining.join(', ').replaceAll('_', ' ')}</span>}
       {verification.verification_source && <span className="font-mono text-[11px] text-slate-600">{verification.verification_source}</span>}

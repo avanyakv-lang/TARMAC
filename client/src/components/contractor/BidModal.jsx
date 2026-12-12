@@ -32,7 +32,7 @@ export function BidLeaderboard({ bids }) {
         <span>#{index + 1} {bid.contractor_name}</span><span className="font-mono">{bid.composite_score} / 100</span>
       </div>
       <ScoreBar score={bid} />
-      <p className="mt-2 text-slate-600">{rupees.format(bid.price_inr)} · {bid.timeline_days} days{bid.low_ball_warning && ' · Abandonment risk flagged'}</p>
+      <p className="mt-2 text-slate-600"><span className="font-mono">{rupees.format(bid.price_inr)}</span> · {bid.timeline_days} days{bid.low_ball_warning && ' · Abandonment risk flagged'}</p>
     </li>)}
   </ol>;
 }

@@ -54,8 +54,7 @@ export function LandingPage() {
   return <div className="space-y-10 sm:space-y-14">
     <section className="grid items-center gap-7 md:grid-cols-[1fr_1.05fr] lg:gap-12" aria-labelledby="landing-title">
       <div className="min-w-0">
-        <p className="eyebrow inline-flex rounded-full bg-blue-50 px-3 py-2 text-blue-800">CODERED'26 • AI FOR SCIENCE &amp; PHYSICAL AI</p>
-        <h1 id="landing-title" className="mt-5 text-[clamp(2.55rem,5.4vw,5.1rem)] font-extrabold leading-[1.02] tracking-[-0.065em] text-ink">Closed-Loop Civic <span className="text-civic">Road Engineering.</span></h1>
+        <h1 id="landing-title" className="text-[clamp(2.55rem,5.4vw,5.1rem)] font-extrabold leading-[1.02] tracking-[-0.065em] text-ink">Closed-Loop Civic <span className="text-civic">Road Engineering.</span></h1>
         <p className="mt-5 max-w-md text-sm leading-7 text-slate-600 sm:text-base">Bengaluru’s public road ledger connects on-site reports, ward engineering decisions, competitive bids, and verified contractor payouts.</p>
         <a href="#portal-launchpad" className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-4 text-sm font-bold text-white">Choose a portal <ArrowRight size={16} aria-hidden="true" /></a>
       </div>

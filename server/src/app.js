@@ -32,6 +32,7 @@ export async function createApiServer({
   slaPollMs = 30000,
 } = {}) {
   const database = store ?? await createStore({ clock });
+  const demoResetEnabled = demoMode && seedDemoData && ['json', 'memory'].includes(database.mode);
   try {
     const auth = createAuth(database, { demoMode, secret: jwtSecret });
     const escrow = createEscrowService(escrowOptions);
@@ -56,11 +57,13 @@ export async function createApiServer({
     app.use(express.json({ limit: '9mb' }));
     app.get('/api/health', (_req, res) => res.json({
       status: 'ok',
+      demo_mode: demoMode,
+      demo_reset_available: demoResetEnabled,
       provider_status: { ...agnes.status(), geocoder: geocoder.status(), payments: escrow.providerStatus(), wards_loaded: wards.length },
       provider_details: { payment_connection: escrow.outcome(), supplemental_wards_loaded: additionalWards.length, storage_mode: database.mode },
     }));
     app.use('/api', readRoutes({ store: database, auth, broadcast, demoMode }));
-    app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, escrow, geocoder, broadcast, demoMode }));
+    app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }));
     app.use((_req, _res, next) => next(new HttpError(404, 'Route not found')));
     app.use(errorResponse);
 

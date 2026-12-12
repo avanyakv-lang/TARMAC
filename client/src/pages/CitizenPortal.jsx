@@ -20,7 +20,7 @@ const dockItems = [
   { hash: '#citizen-repairs', label: 'repairs', icon: ClipboardList },
   { hash: '#citizen-warranty', label: 'warranty', icon: ShieldCheck },
 ];
-const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'DIG_ONCE_UPDATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED']);
+const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'DIG_ONCE_UPDATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DEMO_RESET']);
 
 function readPreference(key, fallback) {
   try { return localStorage.getItem('tarmac.citizen.' + key) ?? fallback; } catch { return fallback; }
@@ -41,7 +41,11 @@ export function CitizenPortal() {
   const device = useCaptureDevice();
   const notify = useToast();
   const t = translations[language];
-  const { clusters, loading, failed, refresh, live } = useLedger();
+  const { clusters, loading, failed, refresh, live } = useLedger(() => {
+    setAuditResults({});
+    device.release();
+    setCamera(null);
+  });
   const { records, enabled, reload, sync } = useOfflineReports(t, notify, refresh);
   const { hash } = useLocation();
 
@@ -241,7 +245,7 @@ function messageError(key) {
   return Object.assign(new Error(key), { messageKey: key });
 }
 
-function useLedger() {
+function useLedger(onReset) {
   const [clusters, setClusters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -271,6 +275,7 @@ function useLedger() {
 
   function broadcast(event) {
     if (!refreshEvents.has(event.type)) return;
+    if (event.type === 'DEMO_RESET') onReset();
     clearTimeout(requests.current.debounce);
     requests.current.debounce = window.setTimeout(refresh, 120);
   }

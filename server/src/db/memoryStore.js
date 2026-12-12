@@ -74,6 +74,10 @@ function memoryTransaction(data, now) {
   return {
     now,
     changed: () => changed,
+    clearDemoLedger() {
+      for (const table of Object.keys(ledger)) data[table] = {};
+      changed = true;
+    },
     async lockSeed() {},
     async lockWorkflow() {},
     async lockClustering() {},
