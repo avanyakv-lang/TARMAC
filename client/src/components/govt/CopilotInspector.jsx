@@ -44,7 +44,7 @@ export function CopilotInspector({ cluster, refresh, paymentMode, enabled }) {
       {cluster.sla_escalated && <Notice tone="rose" pulse>48h SLA Breached — Auto-Escalated to Zonal Commissioner</Notice>}
       {conflict && <Notice tone="amber"><strong>{conflict.agency} · {conflict.scheduled_date}</strong><p>{brief?.dig_once_advisory || conflict.advice}</p></Notice>}
       {cluster.report_count >= 5 && <Notice tone="rose">5+ Reports — Auto-Upgraded to Full Road Resurfacing{conflict ? ' · Utility clearance required' : ''}</Notice>}
-      <div className="space-y-3 rounded-3xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 p-4">
+      <div className="space-y-3 rounded-3xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 p-4 dark:border-indigo-400/20 dark:from-indigo-950/75 dark:via-[#111827]/95 dark:to-cyan-950/60">
         <span className="inline-flex rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900">{brief?.ai_source === 'agnes-deterministic-fallback' ? 'Agnes AI • Rate-card fallback' : brief?.ai_source ? 'Agnes AI • ' + brief.ai_source : 'Agnes AI • Engineering Copilot'}</span>
         <div><GlowButton variant="secondary" loading={busy === 'analyze'} disabled={!enabled || !!busy || cluster.status === 'closed'} onClick={() => run('analyze', analyze)}>{brief?.summary ? 'Refresh Brief' : 'Analyze'}</GlowButton></div>
         {busy === 'analyze' && <div aria-label="Analyzing cluster" role="status" className="motion-safe:animate-pulse space-y-2"><div className="h-3 rounded-full bg-indigo-100" /><div className="h-3 w-2/3 rounded-full bg-indigo-100" /></div>}

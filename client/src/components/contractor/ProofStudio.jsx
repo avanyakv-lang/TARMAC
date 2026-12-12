@@ -41,8 +41,8 @@ export function ProofComparison({ before, after, verification }) {
         <img draggable={false} className="pointer-events-none absolute inset-0 h-full w-full bg-slate-900 object-contain" src={before} alt="Before repair" style={{ clipPath: 'inset(0 ' + (100 - position) + '% 0 0)' }} />
         <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-white/95 px-2 py-1 text-xs font-bold">Before</span>
         <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-white/95 px-2 py-1 text-xs font-bold">After</span>
-        <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: position + '%' }}>
-          <span className="absolute top-1/2 grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-ink shadow"><ChevronsLeftRight size={17} aria-hidden="true" /></span>
+        <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-white proof-seam" style={{ left: position + '%' }}>
+          <span className="absolute top-1/2 grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-ink shadow proof-handle"><ChevronsLeftRight size={17} aria-hidden="true" /></span>
         </span>
       </div>
       <input type="range" min={0} max={100} value={position} onChange={(event) => setPosition(Number(event.target.value))}

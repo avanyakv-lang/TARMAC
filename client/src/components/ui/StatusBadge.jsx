@@ -2,11 +2,11 @@ import { cn } from '../../lib/cn.js';
 
 const tones = {
   slate: 'bg-slate-100 text-slate-700 ring-slate-200',
-  blue: 'bg-blue-500/[0.10] text-blue-800 ring-blue-500/20',
-  indigo: 'bg-indigo-500/[0.12] text-indigo-700 ring-indigo-500/20',
-  amber: 'bg-amber-500/[0.14] text-amber-800 ring-amber-500/25',
-  emerald: 'bg-emerald-500/[0.12] text-emerald-700 ring-emerald-500/20',
-  rose: 'bg-rose-500/[0.12] text-rose-700 ring-rose-500/20',
+  blue: 'bg-blue-500/[0.10] text-blue-800 ring-blue-500/20 dark:bg-blue-500/[0.15] dark:text-blue-300 dark:ring-blue-400/25',
+  indigo: 'bg-indigo-500/[0.12] text-indigo-700 ring-indigo-500/20 dark:bg-indigo-500/[0.15] dark:text-indigo-300 dark:ring-indigo-400/25',
+  amber: 'bg-amber-500/[0.14] text-amber-800 ring-amber-500/25 dark:bg-amber-500/[0.15] dark:text-amber-300 dark:ring-amber-400/25',
+  emerald: 'bg-emerald-500/[0.12] text-emerald-700 ring-emerald-500/20 dark:bg-emerald-500/[0.15] dark:text-[#6ee7b7] dark:ring-emerald-400/25',
+  rose: 'bg-rose-500/[0.12] text-rose-700 ring-rose-500/20 dark:bg-rose-500/[0.15] dark:text-rose-300 dark:ring-rose-400/25',
 };
 
 const statuses = {

@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { ShieldCheck, Wallet } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext.jsx';
 import { GlassCard } from '../ui/GlassCard.jsx';
 import { MetricTile } from '../ui/MetricTile.jsx';
 
@@ -7,6 +8,8 @@ const amount = (milestones) => milestones.reduce((paise, milestone) => paise + M
 
 export function ContractorProfile({ user, jobs }) {
   const reduced = useReducedMotion();
+  const { theme } = useTheme();
+  const dark = theme === 'dark';
   const verified = user.completed_jobs_count;
   const target = Math.min(2, verified);
   const released = amount(jobs.flatMap(({ milestones }) => milestones.filter(({ status }) => status === 'released')));
@@ -16,8 +19,8 @@ export function ContractorProfile({ user, jobs }) {
   return <section aria-label="Contractor profile" className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-[1.65fr_1fr_1fr]">
     <GlassCard className="col-span-2 flex items-center gap-4 p-4 sm:gap-6 sm:p-6 lg:col-span-1">
       <svg viewBox="0 0 120 112" className="w-24 shrink-0 sm:w-32" role="img" aria-label={'Trust Score ' + user.trust_score + ' out of 100'}>
-        <defs><linearGradient id="contractor-gauge" x1="0%" y1="100%" x2="85%" y2="0%"><stop stopColor="#2563eb" /><stop offset="1" stopColor="#059669" /></linearGradient></defs>
-        <path d="M 25 89 A 46 46 0 1 1 95 89" pathLength="100" fill="none" stroke="#e2e8f0" strokeWidth="9" strokeLinecap="round" />
+        <defs><linearGradient id="contractor-gauge" x1="0%" y1="100%" x2="85%" y2="0%"><stop stopColor={dark ? '#60a5fa' : '#2563eb'} /><stop offset="1" stopColor={dark ? '#34d399' : '#059669'} /></linearGradient></defs>
+        <path d="M 25 89 A 46 46 0 1 1 95 89" pathLength="100" fill="none" stroke={dark ? '#334155' : '#e2e8f0'} strokeWidth="9" strokeLinecap="round" />
         {user.trust_score > 0 && <motion.path d="M 25 89 A 46 46 0 1 1 95 89" pathLength="100" fill="none" stroke="url(#contractor-gauge)" strokeWidth="9" strokeLinecap="round" initial={{ strokeDasharray: reduced ? user.trust_score + ' 100' : '0 100' }}
           animate={{ strokeDasharray: user.trust_score + ' 100' }} transition={{ duration: reduced ? 0 : 0.45 }} />}
         <text x="60" y="66" textAnchor="middle" className="fill-ink font-mono text-3xl font-semibold">{user.trust_score}</text>

@@ -14,6 +14,13 @@
     white;
 }
 
+.dark .citizen-report-card {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(30 64 175 / 0.23), transparent 65%),
+    radial-gradient(ellipse at 90% 100%, rgb(6 95 103 / 0.25), transparent 60%),
+    #111827;
+}
+
 .citizen-portal:lang(kn) {
   font-family: 'Noto Sans Kannada', 'Nirmala UI', 'Tunga', sans-serif;
 }

@@ -1,4 +1,6 @@
-import { LayoutGroup, motion } from 'framer-motion';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { Moon, Sun } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext.jsx';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useCivicSocket } from '../../lib/civicSocket.js';
 import { cn } from '../../lib/cn.js';
@@ -14,6 +16,9 @@ const routes = [
 export function TopNav({ demoUser }) {
   const { pathname } = useLocation();
   const connected = useCivicSocket();
+  const { theme, toggleTheme } = useTheme();
+  const dark = theme === 'dark';
+  const ThemeIcon = dark ? Sun : Moon;
   const route = routes.find(({ to }) => to === pathname.replace(/\/$/, '') || to === pathname) ?? routes[0];
   const { label, initials } = demoUser ?? { label: route.role, initials: route.initials };
 
@@ -30,7 +35,7 @@ export function TopNav({ demoUser }) {
               <NavLink key={to} to={to} end className={({ isActive }) => cn('relative flex min-h-10 flex-1 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold motion-safe:transition-colors min-[370px]:px-2 min-[370px]:text-xs md:px-4 lg:flex-initial', isActive ? 'text-ink' : 'text-slate-600 hover:text-ink')}>
                 {({ isActive }) => (
                   <>
-                    {isActive && <motion.span layoutId="active-route" aria-hidden="true" className="absolute inset-0 rounded-full border border-slate-900/[0.05] bg-white shadow-sm" transition={{ type: 'spring', stiffness: 420, damping: 35 }} />}
+                    {isActive && <motion.span layoutId="active-route" aria-hidden="true" className="absolute inset-0 rounded-full border border-slate-900/[0.05] bg-white shadow-sm dark:border-white/10" transition={{ type: 'spring', stiffness: 420, damping: 35 }} />}
                     <span className="relative">{tabLabel}</span>
                   </>
                 )}
@@ -43,6 +48,17 @@ export function TopNav({ demoUser }) {
             <span aria-hidden="true" className={cn('size-2 rounded-full ring-[3px]', connected ? 'bg-emerald-500 ring-emerald-100' : 'bg-amber-500 ring-amber-100')} />
             {connected ? 'Live' : 'Offline'}
           </span>
+          <motion.button type="button" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="frosted-chrome relative grid min-h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full text-ink hover:bg-white dark:hover:bg-slate-100"
+            whileTap={{ scale: 0.95 }}>
+            <AnimatePresence initial={false} mode="wait">
+              <motion.span key={theme} aria-hidden="true" initial={{ opacity: 0, rotate: -45 }}
+                animate={{ opacity: 1, rotate: 0 }} exit={{ opacity: 0, rotate: 45 }} transition={{ duration: 0.13 }}>
+                <ThemeIcon size={17} />
+              </motion.span>
+            </AnimatePresence>
+          </motion.button>
           <span className="flex shrink-0 items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 p-1 sm:pr-3">
             <span className="grid size-7 place-items-center rounded-full bg-indigo-100 font-mono text-[10px] font-semibold text-indigo-800" aria-hidden="true">{initials}</span>
             <span className="sr-only text-xs font-bold text-slate-700 sm:not-sr-only">{label}</span>

@@ -24,7 +24,7 @@ export function WarrantyAuditCard({ cluster, receipt, t, onOpen }) {
 
   return (
     <GlassCard sheen variant={verified ? 'success' : 'default'} className={cn('p-4 sm:p-5',
-      ready && 'citizen-audit-ready bg-gradient-to-br from-cyan-50 via-white to-emerald-50', released && 'bg-gradient-to-br from-emerald-50 to-white')}>
+      ready && 'citizen-audit-ready bg-gradient-to-br from-cyan-50 via-white to-emerald-50 dark:via-[#111827]', released && 'bg-gradient-to-br from-emerald-50 to-white dark:to-[#111827]')}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn('grid size-10 shrink-0 place-items-center rounded-2xl', verified ? 'bg-emerald-100 text-emerald-800' : 'bg-cyan-100 text-cyan-900')}>
           {verified ? <CircleCheck size={21} aria-hidden="true" /> : <ShieldCheck size={21} aria-hidden="true" />}

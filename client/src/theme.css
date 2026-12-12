@@ -1,0 +1,155 @@
+/* Dark overrides share the existing glass components and semantic utility colors. */
+:root.dark {
+  color-scheme: dark;
+  background: #090d16;
+  color: #f8fafc;
+  scrollbar-color: #475569 #090d16;
+  --tarmac-ink: 248 250 252;
+  --tarmac-civic: 96 165 250;
+  --glass-dark: 17 24 39;
+  --chrome-dark: 15 23 42;
+
+  --slate-50: 20 29 45;
+  --slate-100: 30 41 59;
+  --slate-200: 51 65 85;
+  --slate-300: 71 85 105;
+  --slate-500: 148 163 184;
+  --slate-600: 148 163 184;
+  --slate-700: 203 213 225;
+
+  --blue-50: 20 37 66;
+  --blue-100: 25 48 83;
+  --blue-200: 45 77 122;
+  --blue-700: 147 197 253;
+  --blue-800: 191 219 254;
+  --blue-900: 219 234 254;
+
+  --indigo-50: 31 33 65;
+  --indigo-100: 44 44 83;
+  --indigo-200: 75 70 126;
+  --indigo-700: 199 210 254;
+  --indigo-800: 199 210 254;
+  --indigo-900: 224 231 255;
+
+  --amber-50: 49 34 20;
+  --amber-100: 64 44 20;
+  --amber-200: 100 64 25;
+  --amber-700: 252 211 77;
+  --amber-800: 253 230 138;
+  --amber-900: 254 243 199;
+
+  --rose-50: 48 25 41;
+  --rose-100: 66 30 48;
+  --rose-200: 103 43 66;
+  --rose-700: 253 164 175;
+  --rose-800: 254 205 211;
+  --rose-900: 255 228 230;
+
+  --emerald-50: 16 42 40;
+  --emerald-100: 19 53 47;
+  --emerald-200: 34 83 71;
+  --emerald-300: 39 101 83;
+  --emerald-700: 110 231 183;
+  --emerald-800: 167 243 208;
+  --emerald-900: 209 250 229;
+
+  --cyan-50: 16 44 55;
+  --cyan-100: 20 55 68;
+  --cyan-900: 207 250 254;
+}
+
+.dark ::selection { background: #1e3a5f; color: #f8fafc; }
+
+.dark .editorial-canvas {
+  background:
+    radial-gradient(ellipse 48rem 30rem at 13% 0%, rgb(59 130 246 / 0.08), transparent 85%),
+    radial-gradient(ellipse 42rem 27rem at 92% 2%, rgb(6 182 212 / 0.06), transparent 85%),
+    #090d16;
+}
+
+.dark .glass-panel,
+.dark dialog {
+  background-color: rgb(var(--glass-dark) / 0.85);
+  border-color: rgb(255 255 255 / 0.08);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.4);
+  backdrop-filter: blur(24px);
+}
+
+.dark .frosted-chrome {
+  background-color: rgb(var(--chrome-dark) / 0.8);
+  border-color: rgb(255 255 255 / 0.1);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.32);
+}
+
+.dark .card-sheen {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
+}
+
+.dark .ai-glow-border {
+  border-color: rgb(129 140 248 / 0.2);
+  background: linear-gradient(135deg, rgb(30 27 75 / 0.75), rgb(17 24 39 / 0.95) 54%, rgb(8 51 68 / 0.6));
+}
+
+/* Legacy white surfaces belong to panels, tabs and controls rather than text. */
+.dark :where(.bg-white, .bg-white\/75, .bg-white\/80, .bg-white\/95):not(dialog) {
+  background-color: rgb(30 41 59);
+}
+.dark :where(.bg-white\/75, .bg-white\/80):not(.frosted-chrome) {
+  background-color: rgb(30 41 59 / 0.8);
+}
+.dark :where(.bg-white\/95):not(.frosted-chrome) {
+  background-color: rgb(30 41 59 / 0.95);
+}
+.dark .hover\:bg-white:hover { background-color: #334155; }
+.dark .focus\:bg-white:focus { background-color: #1e293b; }
+.dark .bg-ink.text-white { background-color: #fff; color: #0b0f19; }
+.dark .bg-ink.hover\:bg-slate-800:hover { background-color: #f1f5f9; }
+.dark .border-white { border-color: rgb(255 255 255 / 0.1); }
+
+.dark :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+  background-color: rgb(15 23 42 / 0.9);
+  border-color: rgb(255 255 255 / 0.1);
+  color: #f1f5f9;
+}
+
+.dark :is(input, textarea)::placeholder { color: #94a3b8; }
+.dark select option { background-color: #0f172a; }
+.dark dialog { border: 1px solid rgb(255 255 255 / 0.08); }
+.dark dialog::backdrop { background-color: rgb(3 7 18 / 0.68); }
+.dark .ai-shimmer::after {
+  background: linear-gradient(105deg, transparent 30%, rgb(165 180 252 / 0.14), transparent 70%);
+}
+
+.dark .civic-map.leaflet-container { background: #101826; }
+.dark .civic-map--osm .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.85);
+}
+
+.dark .civic-map :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-control-layers, .leaflet-control-zoom, .govt-map-tooltip) {
+  background-color: rgb(var(--chrome-dark) / 0.93);
+  border-color: rgb(255 255 255 / 0.1);
+  color: #f8fafc;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.3);
+}
+
+.dark .civic-map .leaflet-control-zoom a,
+.dark .civic-map a.leaflet-popup-close-button {
+  border-color: rgb(255 255 255 / 0.1);
+  color: #f1f5f9;
+}
+.dark .civic-map .leaflet-control-zoom a:hover { background-color: #243249; }
+.dark .civic-map .leaflet-control-attribution { color: #cbd5e1; background: rgb(15 23 42 / 0.92); }
+.dark .civic-map .leaflet-control-attribution a { color: #93c5fd; }
+.dark .civic-map .leaflet-tooltip-left::before { border-left-color: #0f172a; }
+.dark .civic-map .leaflet-tooltip-right::before { border-right-color: #0f172a; }
+.dark .civic-map .leaflet-tooltip-top::before { border-top-color: #0f172a; }
+.dark .civic-map .leaflet-tooltip-bottom::before { border-bottom-color: #0f172a; }
+
+.dark .govt-pin-count { background: #1e293b; color: #f8fafc; }
+.dark .govt-pin-dot { border-color: #cbd5e1; }
+.dark .proof-handle { border: 1px solid #bfdbfe; background-color: #0f172a; color: #f8fafc; }
+.dark .proof-seam { background-color: #bfdbfe; }
+
+@media (min-width: 1024px) {
+  .dark .citizen-portal.lg\:bg-white\/45 { background-color: rgb(var(--glass-dark) / 0.45); }
+}

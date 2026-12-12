@@ -2,6 +2,7 @@ import { memo, useEffect } from 'react';
 import { Circle, GeoJSON, MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { useReducedMotion } from 'framer-motion';
+import { useTheme } from '../../context/ThemeContext.jsx';
 import { clusterName } from './govtApi.js';
 
 const colors = { high: '#e11d48', medium: '#b45309', low: '#047857' };
@@ -9,8 +10,10 @@ const center = [12.97, 77.60];
 const wardStyle = { color: '#5275aa', weight: 1, fillColor: '#60a5fa', fillOpacity: 0.12 };
 const zoneStyle = { color: '#7c3aed', weight: 2, fillColor: '#c084fc', fillOpacity: 0.28, dashArray: '5 4' };
 const key = import.meta.env.VITE_CARTO_MAP_KEY?.trim();
-const tileUrl = key ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=' + encodeURIComponent(key)
-  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const osmTiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const cartoTiles = (style) => 'https://{s}.basemaps.cartocdn.com/rastertiles/' + style + '/{z}/{x}/{y}{r}.png?key=' + encodeURIComponent(key);
+const darkWardStyle = { ...wardStyle, color: '#638dc8', fillColor: '#3b82f6', fillOpacity: 0.15 };
+const darkZoneStyle = { ...zoneStyle, color: '#c4a5fd', fillColor: '#a78bfa', fillOpacity: 0.28 };
 const osm = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 function tooltip(lines) {
@@ -30,11 +33,11 @@ function bindZone({ properties: p }, layer) {
   layer.bindTooltip(() => tooltip([p.agency, p.work_type, p.scheduled_date]), { sticky: true, className: 'govt-map-tooltip' });
 }
 
-const WardLayer = memo(function WardLayer({ data }) {
-  return <GeoJSON data={data} style={wardStyle} onEachFeature={bindWard} />;
+const WardLayer = memo(function WardLayer({ data, dark }) {
+  return <GeoJSON data={data} style={dark ? darkWardStyle : wardStyle} onEachFeature={bindWard} />;
 });
-const ZoneLayer = memo(function ZoneLayer({ data }) {
-  return <GeoJSON data={data} style={zoneStyle} onEachFeature={bindZone} />;
+const ZoneLayer = memo(function ZoneLayer({ data, dark }) {
+  return <GeoJSON data={data} style={dark ? darkZoneStyle : zoneStyle} onEachFeature={bindZone} />;
 });
 
 function FlyTo({ focus }) {
@@ -74,11 +77,14 @@ function ClusterPair({ point, color, label, icon, events }) {
 }
 
 export function BengaluruMap({ layers, setLayers, wards, zones, clusters, onSelect, focus }) {
+  const { theme } = useTheme();
+  const dark = theme === 'dark';
+  const tileUrl = key ? cartoTiles(dark ? 'dark_all' : 'voyager') : osmTiles;
   return <div className="relative isolate overflow-hidden rounded-[20px] border border-slate-200">
-    <MapContainer center={center} zoom={11} preferCanvas={true} scrollWheelZoom={false} className="civic-map h-[420px]" aria-label="Bengaluru road operations map">
+    <MapContainer center={center} zoom={11} preferCanvas={true} scrollWheelZoom={false} className={key ? "civic-map h-[420px]" : "civic-map civic-map--osm h-[420px]"} aria-label="Bengaluru road operations map">
       <TileLayer url={tileUrl} attribution={key ? osm + ' · CARTO' : osm} />
-      {layers.ward !== 'off' && wards && <WardLayer key={layers.ward} data={wards} />}
-      {layers.zones && zones && <ZoneLayer key={zones.features.map(({ id }) => id).join(',')} data={zones} />}
+      {layers.ward !== 'off' && wards && <WardLayer key={layers.ward} data={wards} dark={dark} />}
+      {layers.zones && zones && <ZoneLayer key={zones.features.map(({ id }) => id).join(',')} data={zones} dark={dark} />}
       {layers.clusters && <ClusterLayer clusters={clusters} onSelect={onSelect} />}
       <FlyTo focus={focus} />
     </MapContainer>

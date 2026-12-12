@@ -4,17 +4,21 @@ import { BrowserRouter } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import 'leaflet/dist/leaflet.css';
 import './index.css';
+import './theme.css';
+import { ThemeProvider } from './context/ThemeContext.jsx';
 import { App } from './App.jsx';
 import { ToastProvider } from './components/ui/ToastProvider.jsx';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
-      <BrowserRouter>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </BrowserRouter>
+      <ThemeProvider>
+        <BrowserRouter>
+          <ToastProvider>
+            <App />
+          </ToastProvider>
+        </BrowserRouter>
+      </ThemeProvider>
     </MotionConfig>
   </StrictMode>,
 );
