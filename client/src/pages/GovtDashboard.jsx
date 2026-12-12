@@ -56,7 +56,7 @@ export function GovtDashboard() {
     }));
     setError(results.some(({ status }) => status === 'rejected') ? 'Some live data could not be refreshed.' : '');
   }, []);
-  const live = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
+  const transport = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
     if (!refreshEvents.has(type)) return;
     if (type === 'DEMO_RESET') {
       setSelected(null);
@@ -138,7 +138,7 @@ export function GovtDashboard() {
         <h1 className="page-title">Bengaluru Road Operations <span className="text-slate-600">(GBA / BBMP)</span></h1>
         <div className="mt-4 flex flex-wrap items-start gap-2">
           <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
-          <SystemStatus health={health} live={live} refresh={refresh} />
+          <SystemStatus health={health} transport={transport} refresh={refresh} />
         </div>
       </div>
       {health?.demo_mode && <section className="frosted-chrome rounded-3xl p-3 xl:max-w-[30rem]" aria-label="Demo Time-Warp">
@@ -179,7 +179,8 @@ export function GovtDashboard() {
   </div>;
 }
 
-function SystemStatus({ health, live, refresh }) {
+function SystemStatus({ health, transport, refresh }) {
+  const live = transport !== 'offline';
   const providers = health?.provider_status;
   const details = health?.provider_details;
   const data = providers ? [
@@ -188,7 +189,7 @@ function SystemStatus({ health, live, refresh }) {
     ['Storage', details?.storage_mode], ['Wards loaded', providers.wards_loaded + ' BBMP · ' + (details?.supplemental_wards_loaded ?? 0) + ' GBA'],
   ] : [];
   return <details className="frosted-chrome rounded-2xl px-3 py-2 text-xs text-slate-700" onToggle={(event) => { if (event.currentTarget.open) refresh(); }}>
-    <summary className="flex cursor-pointer items-center gap-2 font-bold text-ink"><Radio size={15} className={live && health ? 'text-emerald-700' : 'text-amber-700'} aria-hidden="true" />Live System Status · {live && health ? 'Connected' : 'Connecting'}</summary>
+    <summary className="flex cursor-pointer items-center gap-2 font-bold text-ink"><Radio size={15} className={live && health ? 'text-emerald-700' : 'text-amber-700'} aria-hidden="true" />Live System Status · {live && health ? transport === 'polling' ? 'Live sync' : 'Connected' : 'Connecting'}</summary>
     <dl className="mt-2 grid grid-cols-[auto_1fr] gap-2">{data.map(([name, value]) => <div key={name} className="contents"><dt>{name}</dt><dd className="w-fit rounded-full bg-slate-100 px-2 font-semibold">{value ?? 'Unavailable'}</dd></div>)}</dl>
   </details>;
 }

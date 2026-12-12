@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { digOnceRoutes } from './digOnceRoutes.js';
+import { mediaRoutes, withMediaLinks } from './mediaRoutes.js';
 import { isCorridorTender, exposeBid, requiredTenderTier } from '../services/biddingService.js';
 import { warrantyWindow } from '../services/tenderWorkflow.js';
 import { additionalWardLayer, wardLayer } from '../db/reference.js';
@@ -10,10 +11,11 @@ const wardDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
-export function readRoutes({ store, auth, broadcast, demoMode }) {
+export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
   const router = Router();
 
   router.use(digOnceRoutes({ store, auth, broadcast }));
+  if (serverless) router.use(mediaRoutes(store));
   router.get('/geo/wards', (req, res) => {
     const layer = choice(req.query.layer ?? 'bbmp', 'layer', ['bbmp', 'gba']);
     res.type('application/geo+json').send(layer === 'gba' ? additionalWardLayer : wardLayer);
@@ -52,7 +54,7 @@ export function readRoutes({ store, auth, broadcast, demoMode }) {
           summary ? stages.map(({ before_image_url, after_image_url, day50_citizen_photo, ...stage }) => stage) : stages);
       });
     });
-    res.json(clusters);
+    res.json(serverless && !summary ? clusters.map(withMediaLinks) : clusters);
   });
 
   router.get('/clusters/:id', async (req, res) => {
@@ -65,7 +67,7 @@ export function readRoutes({ store, auth, broadcast, demoMode }) {
       const milestones = tender ? await tx.list('milestones', { tender_id: tender.id }) : [];
       return clusterRecord(cluster, reports, tender, bids, milestones);
     });
-    res.json(detail);
+    res.json(serverless ? withMediaLinks(detail) : detail);
   });
 
   router.get('/contractor/jobs', auth.roles('contractor'), async (req, res) => {
@@ -81,7 +83,7 @@ export function readRoutes({ store, auth, broadcast, demoMode }) {
         }));
       }));
     });
-    res.set('Cache-Control', 'no-store').json({ user: req.user, jobs, demo_mode: demoMode });
+    res.set('Cache-Control', 'no-store').json({ user: req.user, jobs: serverless ? jobs.map(withMediaLinks) : jobs, demo_mode: demoMode });
   });
 
   router.get('/tenders', async (req, res) => {

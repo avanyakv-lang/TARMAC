@@ -11,13 +11,27 @@ import { createAuth } from './middleware/auth.js';
 import { readRoutes } from './routes/readRoutes.js';
 import { workflowRoutes } from './routes/workflowRoutes.js';
 import { createAgnesService } from './services/agnesService.js';
-import { startSlaMonitor } from './services/slaService.js';
+import { startSlaMonitor, sweepOverdueSla } from './services/slaService.js';
 import { backfillSeedEscrow } from './services/tenderWorkflow.js';
 import { createVerificationService } from './services/verificationService.js';
 import { HttpError, errorResponse } from './utils/http.js';
 import { attachSocketServer } from './ws/socketServer.js';
 
 const localOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173', 'http://127.0.0.1:4173'];
+
+export let app;
+let initialization;
+
+export function ensureServerReady() {
+  initialization ??= createApiServer({ serverless: true }).then((ready) => {
+    app = ready.app;
+    return ready;
+  }).catch((error) => {
+    initialization = undefined;
+    throw error;
+  });
+  return initialization;
+}
 
 export async function createApiServer({
   store,
@@ -30,6 +44,7 @@ export async function createApiServer({
   escrowOptions,
   clock = () => new Date(),
   slaPollMs = 30000,
+  serverless = Boolean(process.env.VERCEL),
 } = {}) {
   const database = store ?? await createStore({ clock });
   const demoResetEnabled = demoMode && seedDemoData && ['json', 'memory'].includes(database.mode);
@@ -43,26 +58,44 @@ export async function createApiServer({
     }
 
     const app = express();
-    const server = createServer(app);
+    const server = serverless ? null : createServer(app);
     const origins = process.env.CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? localOrigins;
-    const sockets = attachSocketServer(server, { origins });
-    const broadcast = sockets.broadcast;
+    const sockets = server && attachSocketServer(server, { origins });
+    const broadcast = sockets?.broadcast ?? (() => {});
     const agnes = createAgnesService({ clock, ...agnesOptions });
     const vision = createVerificationService({ clock, ...visionOptions, demoMode });
-    const stopSla = startSlaMonitor(database, broadcast, slaPollMs);
+    const stopSla = serverless ? null : startSlaMonitor(database, broadcast, slaPollMs);
+    let nextSweep = 0;
+    let sweep;
 
     app.locals.store = database;
     app.disable('x-powered-by');
     app.use(cors({ origin: origins }));
     app.use(express.json({ limit: '9mb' }));
+    if (serverless) {
+      // Follow the same SLA rules during active reads without a background timer.
+      app.use('/api', async (req, _res, next) => {
+        if (req.method === 'GET' && (req.path === '/dashboard/stats' || /^\/clusters(?:\/|$)/.test(req.path))) {
+          if (Date.now() >= nextSweep && !sweep) {
+            nextSweep = Date.now() + slaPollMs;
+            sweep = sweepOverdueSla(database, broadcast)
+              .catch((error) => console.error('Review SLA sweep failed:', error.code ?? error.name))
+              .finally(() => { sweep = undefined; });
+          }
+          await sweep;
+        }
+        next();
+      });
+    }
     app.get('/api/health', (_req, res) => res.json({
       status: 'ok',
+      realtime_transport: serverless ? 'polling' : 'websocket',
       demo_mode: demoMode,
       demo_reset_available: demoResetEnabled,
       provider_status: { ...agnes.status(), geocoder: geocoder.status(), payments: escrow.providerStatus(), wards_loaded: wards.length },
       provider_details: { payment_connection: escrow.outcome(), supplemental_wards_loaded: additionalWards.length, storage_mode: database.mode },
     }));
-    app.use('/api', readRoutes({ store: database, auth, broadcast, demoMode }));
+    app.use('/api', readRoutes({ store: database, auth, broadcast, demoMode, serverless }));
     app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }));
     app.use((_req, _res, next) => next(new HttpError(404, 'Route not found')));
     app.use(errorResponse);
@@ -72,12 +105,12 @@ export async function createApiServer({
       app, server, store: database,
       close() {
         shutdown ??= (async () => {
-          sockets.close();
-          const serverClosed = server.listening
+          sockets?.close();
+          const serverClosed = server?.listening
             ? new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
             : Promise.resolve();
           try {
-            await Promise.all([serverClosed, stopSla()]);
+            await Promise.all([serverClosed, stopSla?.(), sweep]);
           } finally {
             await database.close();
           }

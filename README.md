@@ -63,3 +63,23 @@ node scripts/verifyDemo.mjs
 ```
 
 The browser audit requires Chrome, Node.js 22.12 or newer, and the production build. It uses a temporary JSON ledger, Chrome video/GPS fixtures, and simulated escrow. It exercises live OpenStreetMap and Open-Meteo by default. Use `CHROME_BIN` for a custom Chrome path, `TARMAC_QA_SCREENSHOTS` for optional screenshots, or `TARMAC_QA_OFFLINE=1` to verify the fallback paths without those two services.
+
+
+## Deploy on Vercel with Neon
+
+Import this repository as one Vercel project with the **repository root** as its Root Directory. The checked-in `vercel.json` builds the Vite client into `client/dist`, routes `/api/*` to Express, and serves the SPA for direct visits to its portal routes.
+
+Configure these values in the Vercel project environment:
+
+| Variable | Vercel configuration |
+| --- | --- |
+| `DATABASE_URL` | The Neon pooled PostgreSQL connection string. Use a database role permitted to create PostGIS and the TARMAC schema on the first invocation. |
+| `JWT_SECRET` | A stable, private secret of at least 32 bytes shared by all function instances. |
+| `DEMO_MODE` and `SEED_DEMO_DATA` | Set both to `true` for a judge demo. Set both to `false` for a deployment with provisioned accounts. |
+| Provider variables | Set any Agnes, vision, or Razorpay variables needed for the deployment in Vercel. |
+
+In Vercel, `DATABASE_URL` selects PostgreSQL and takes precedence over an inherited JSON mode. JSON mode without a database uses ephemeral, per-instance memory and reports that mode in `/api/health`. A local `server/.env` is used by `npm run dev`. An explicit local `STORAGE_MODE=json` keeps the existing JSON ledger.
+
+The Vercel UI shows **Live sync** and polls active views every five seconds. Local development continues to use `/ws` for immediate updates. In serverless mode, image links keep photos out of bulk ledger responses, and the browser compresses new captures and proof photos before uploading them.
+
+Run `node scripts/verifyVercel.mjs` to exercise the adapter locally with `VERCEL=1` and a disposable in-memory ledger.

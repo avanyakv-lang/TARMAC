@@ -41,11 +41,12 @@ export function CitizenPortal() {
   const device = useCaptureDevice();
   const notify = useToast();
   const t = translations[language];
-  const { clusters, loading, failed, refresh, live } = useLedger(() => {
+  const { clusters, loading, failed, refresh, transport } = useLedger(() => {
     setAuditResults({});
     device.release();
     setCamera(null);
   });
+  const live = transport !== 'offline';
   const { records, enabled, reload, sync } = useOfflineReports(t, notify, refresh);
   const { hash } = useLocation();
 
@@ -185,7 +186,7 @@ export function CitizenPortal() {
             <div className="flex flex-wrap gap-2 pt-0.5 text-[11px] font-bold">
               <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5', live && isOnline ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900')} role="status">
                 {live && isOnline ? <Radio size={13} aria-hidden="true" /> : <CloudOff size={13} aria-hidden="true" />}
-                {isOnline ? live ? t.online : t.serverUnavailable : t.offline}
+                {isOnline ? live ? transport === 'polling' ? t.liveSync : t.online : t.serverUnavailable : t.offline}
               </span>
               {enabled && <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1.5 text-slate-700">
                 <CircleCheck size={13} className="text-blue-800" aria-hidden="true" />{t.offlineReady}
@@ -280,14 +281,14 @@ function useLedger(onReset) {
     requests.current.debounce = window.setTimeout(refresh, 120);
   }
 
-  const live = useCivicSocket({ onConnect: refresh, onEvent: broadcast });
+  const transport = useCivicSocket({ onConnect: refresh, onEvent: broadcast });
   useEffect(() => {
     refresh();
     const state = requests.current;
     return () => { clearTimeout(state.debounce); state.abort?.abort(); };
   }, [refresh]);
 
-  return { clusters, loading, failed, refresh, live };
+  return { clusters, loading, failed, refresh, transport };
 }
 
 function useOfflineReports(t, notify, refresh) {

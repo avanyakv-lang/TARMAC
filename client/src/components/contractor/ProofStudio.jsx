@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronsLeftRight, MapPin } from 'lucide-react';
 import { contractorRequest } from '../../lib/contractorApi.js';
+import { captureUploadFrame, jpegDataUrl, resizeUploadPhoto } from '../../lib/uploadJpeg.js';
 import { useCaptureDevice } from '../citizen/useCaptureDevice.js';
 import { GlowButton } from '../ui/GlowButton.jsx';
 
@@ -111,21 +112,23 @@ export function ProofStudio({ session, job, demoMode, close, onSaved }) {
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
   }
 
-  function photograph(stage) {
+  async function photograph(stage) {
     const frame = video.current;
     if (!frame?.videoWidth || !device.gps || device.gps.accuracy_m > 60) {
       setError('Wait for the live camera and a GPS fix within 60 m accuracy.');
       return;
     }
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 1280 / Math.max(frame.videoWidth, frame.videoHeight));
-    canvas.width = Math.round(frame.videoWidth * scale);
-    canvas.height = Math.round(frame.videoHeight * scale);
-    canvas.getContext('2d').drawImage(frame, 0, 0, canvas.width, canvas.height);
-    setPair((current) => ({ ...current, [stage]: { ...device.gps, image_data_url: canvas.toDataURL('image/jpeg', .86),
-      captured_at: new Date().toISOString(), camera_locked: true } }));
+    const capture = { ...device.gps, captured_at: new Date().toISOString(), camera_locked: true };
+    setBusy(true);
     setError('');
     setVerification(null);
+    try {
+      const image = await captureUploadFrame(frame, frame.videoWidth, frame.videoHeight);
+      const imageDataUrl = await jpegDataUrl(image);
+      setPair((current) => ({ ...current, [stage]: { ...capture, image_data_url: imageDataUrl } }));
+    } catch {
+      setError('Could not prepare the camera photo. Try capturing it again.');
+    } finally { setBusy(false); }
   }
 
   function chooseFile(stage, file) {
@@ -134,10 +137,10 @@ export function ProofStudio({ session, job, demoMode, close, onSaved }) {
       setVerification(null);
       return;
     }
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 3 * 1024 * 1024) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setPair((current) => ({ ...current, [stage]: undefined }));
       setVerification(null);
-      setError('Use a JPEG, PNG, or WebP file up to 3 MiB.');
+      setError('Use a JPEG, PNG, or WebP file.');
       return;
     }
     setPair((current) => ({ ...current, [stage]: { file, captured_at: new Date().toISOString() } }));
@@ -154,15 +157,16 @@ export function ProofStudio({ session, job, demoMode, close, onSaved }) {
     }
     setBusy(true);
     setError('');
-    let body = pair;
-    if (mode === 'upload') {
-      body = new FormData();
-      for (const stage of stages) {
-        body.append(stage, JSON.stringify({ ...uploadGps, captured_at: pair[stage].captured_at, capture_source: 'upload' }));
-        body.append(stage + '_image', pair[stage].file);
-      }
-    }
     try {
+      let body = pair;
+      if (mode === 'upload') {
+        const images = await Promise.all(stages.map((stage) => resizeUploadPhoto(pair[stage].file)));
+        body = new FormData();
+        stages.forEach((stage, index) => {
+          body.append(stage, JSON.stringify({ ...uploadGps, captured_at: pair[stage].captured_at, capture_source: 'upload' }));
+          body.append(stage + '_image', images[index], stage + '.jpg');
+        });
+      }
       const result = await contractorRequest(session, '/tenders/' + job.tender.id + '/submit-proof', { body, timeout: 25000 });
       setVerification(result.verification);
       setSaved(true);

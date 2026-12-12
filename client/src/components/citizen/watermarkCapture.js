@@ -1,3 +1,5 @@
+import { encodeUploadJpeg, jpegDataUrl, maxUploadImageEdge } from '../../lib/uploadJpeg.js';
+
 export const demoCameraImage = '/images/citizen-street-camera.jpg';
 export const demoAuditImage = '/images/citizen-warranty-camera.jpg';
 
@@ -15,7 +17,7 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
   if (!(width && height) || !crypto.subtle) throw new Error('Camera frame or secure hashing is unavailable');
 
   const canvas = document.createElement('canvas');
-  canvas.width = Math.min(1280, Math.max(480, width));
+  canvas.width = Math.min(maxUploadImageEdge, Math.max(480, width));
   canvas.height = canvas.width * 3 / 4;
   const context = canvas.getContext('2d', { alpha: false });
   if (!context) throw new Error('Canvas unavailable');
@@ -25,9 +27,7 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
   context.drawImage(source, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
   const timestamp = new Date();
   const capturedAt = timestamp.toISOString();
-  const frame = await new Promise((resolve, reject) => {
-    canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not encode a camera frame')), 'image/jpeg', 0.9);
-  });
+  const frame = await encodeUploadJpeg(canvas);
   const metadata = JSON.stringify({ lat: gps.lat, lng: gps.lng, bearing, elevation, capturedAt, simulated, preset });
   const fingerprint = await crypto.subtle.digest('SHA-256', await new Blob([metadata, frame]).arrayBuffer());
   const hash = Array.from(new Uint8Array(fingerprint).slice(0, 6), (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -54,7 +54,7 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
     hash,
     capture: {
       lat: gps.lat, lng: gps.lng, accuracy_m: gps.accuracy_m,
-      camera_locked: true, simulated, demo_location: Boolean(preset), captured_at: capturedAt, image_data_url: canvas.toDataURL('image/jpeg', 0.88),
+      camera_locked: true, simulated, demo_location: Boolean(preset), captured_at: capturedAt, image_data_url: await jpegDataUrl(await encodeUploadJpeg(canvas)),
     },
   };
 }

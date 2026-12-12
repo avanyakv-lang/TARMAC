@@ -22,7 +22,7 @@ export function LandingPage() {
   const [busy, setBusy] = useState('');
   const navigate = useNavigate();
   const notify = useToast();
-  const live = useCivicSocket();
+  const live = useCivicSocket() !== 'offline';
 
   useEffect(() => {
     const controller = new AbortController();

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { changesFor, criteriaFor, fieldsFor, newRow, presentRow, toRecordId } from './ledger.js';
 import { wardCandidates } from './reference.js';
@@ -7,9 +8,28 @@ const { Pool } = pg;
 const lockNamespace = 1413567053;
 const elevationLocks = { ground: 10, flyover: 11, underpass: 12 };
 
+export function postgresPoolOptions(databaseUrl) {
+  if (!databaseUrl?.trim()) throw new Error('DATABASE_URL is required for PostgreSQL storage');
+  const url = new URL(databaseUrl);
+  const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname);
+  const sslmode = url.searchParams.get('sslmode');
+  const options = { connectionString: databaseUrl, max: 5, idleTimeoutMillis: 10000, connectionTimeoutMillis: 8000 };
+
+  // Let explicit certificate verification or client certificates keep pg's native behavior.
+  if (['verify-ca', 'verify-full'].includes(sslmode)
+    || ['sslrootcert', 'sslcert', 'sslkey'].some((parameter) => url.searchParams.has(parameter))) return options;
+  if (!local || sslmode === 'require') {
+    // pg lets URI SSL options override the explicit ssl object.
+    url.searchParams.delete('sslmode');
+    url.searchParams.delete('ssl');
+    options.connectionString = url.toString();
+    options.ssl = { rejectUnauthorized: false };
+  }
+  return options;
+}
+
 export async function openPostgresStore({ databaseUrl, clock }) {
-  if (!databaseUrl) throw new Error('DATABASE_URL is required when USE_MOCK_DB=false');
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = new Pool(postgresPoolOptions(databaseUrl));
 
   async function run(operation) {
     const client = await pool.connect();
@@ -38,7 +58,13 @@ export async function openPostgresStore({ databaseUrl, clock }) {
     const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
     await run(async (client) => {
       await lock(client, 0);
-      await client.query(schema);
+      await client.query('CREATE TABLE IF NOT EXISTS tarmac_schema_versions (version text PRIMARY KEY)');
+      const version = createHash('sha256').update(schema).digest('hex');
+      const applied = await client.query('SELECT 1 FROM tarmac_schema_versions WHERE version = $1', [version]);
+      if (!applied.rowCount) {
+        await client.query(schema);
+        await client.query('INSERT INTO tarmac_schema_versions (version) VALUES ($1)', [version]);
+      }
     });
   } catch (error) {
     await pool.end();

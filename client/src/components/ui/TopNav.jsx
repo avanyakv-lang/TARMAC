@@ -15,7 +15,8 @@ const routes = [
 /** @param {{demoUser?: {label: string, initials: string}}} props */
 export function TopNav({ demoUser }) {
   const { pathname } = useLocation();
-  const connected = useCivicSocket();
+  const transport = useCivicSocket();
+  const connected = transport !== 'offline';
   const { theme, toggleTheme } = useTheme();
   const dark = theme === 'dark';
   const ThemeIcon = dark ? Sun : Moon;
@@ -46,7 +47,7 @@ export function TopNav({ demoUser }) {
         <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 sm:gap-3 lg:col-start-3">
           <span role="status" className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-600">
             <span aria-hidden="true" className={cn('size-2 rounded-full ring-[3px]', connected ? 'bg-emerald-500 ring-emerald-100' : 'bg-amber-500 ring-amber-100')} />
-            {connected ? 'Live' : 'Offline'}
+            {transport === 'polling' ? 'Live sync' : connected ? 'Live' : 'Offline'}
           </span>
           <motion.button type="button" onClick={toggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
             title={dark ? 'Switch to light mode' : 'Switch to dark mode'}

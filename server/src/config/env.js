@@ -1,10 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
-dotenv.config({
-  path: fileURLToPath(new URL('../../.env', import.meta.url)),
-  quiet: true,
-});
+if (!process.env.VERCEL) {
+  dotenv.config({
+    path: fileURLToPath(new URL('../../.env', import.meta.url)),
+    quiet: true,
+  });
+}
 
 export function envFlag(name, fallback) {
   const value = process.env[name]?.trim().toLowerCase();

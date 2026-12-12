@@ -31,13 +31,7 @@ export function startSlaMonitor(store, broadcast, intervalMs) {
   let running;
   const timer = setInterval(() => {
     if (running) return;
-    running = withWorkflow(store, async (tx) => {
-      const pending = await tx.list('clusters', { status: 'pending_review', sla_escalated: false });
-      const overdue = pending.filter(({ sla_deadline }) => Date.parse(sla_deadline) <= Date.parse(tx.now));
-      return Promise.all(overdue.map((cluster) => escalateSla(tx, cluster)));
-    }).then((clusters) => {
-      for (const cluster of clusters) broadcast('SLA_ESCALATED', slaEvent(cluster));
-    }).catch((error) => console.error('Review SLA sweep failed:', error))
+    running = sweepOverdueSla(store, broadcast).catch((error) => console.error('Review SLA sweep failed:', error))
       .finally(() => { running = undefined; });
   }, intervalMs);
   timer.unref();
@@ -45,6 +39,15 @@ export function startSlaMonitor(store, broadcast, intervalMs) {
     clearInterval(timer);
     await running;
   };
+}
+
+export async function sweepOverdueSla(store, broadcast) {
+  const clusters = await withWorkflow(store, async (tx) => {
+    const pending = await tx.list('clusters', { status: 'pending_review', sla_escalated: false });
+    const overdue = pending.filter(({ sla_deadline }) => Date.parse(sla_deadline) <= Date.parse(tx.now));
+    return Promise.all(overdue.map((cluster) => escalateSla(tx, cluster)));
+  });
+  for (const cluster of clusters) broadcast('SLA_ESCALATED', slaEvent(cluster));
 }
 
 export function slaEvent(cluster, simulatedNow) {

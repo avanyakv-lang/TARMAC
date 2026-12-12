@@ -62,7 +62,7 @@ export function ContractorPortal() {
   }, [signIn]);
 
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), []);
-  const live = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
+  const transport = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
     if (!events.has(type)) return;
     if (type === 'DEMO_RESET') {
       setBidId(null);
@@ -133,7 +133,7 @@ export function ContractorPortal() {
       <section aria-labelledby="marketplace">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 id="marketplace" className="text-2xl font-bold tracking-tight">Open micro-tenders</h2>
-          <span className={'rounded-full px-3 py-1 text-xs font-bold ' + (live ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>{live ? 'Live marketplace' : 'Reconnecting'}</span>
+          <span className={'rounded-full px-3 py-1 text-xs font-bold ' + (transport !== 'offline' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900')}>{transport === 'polling' ? 'Live sync' : transport === 'websocket' ? 'Live marketplace' : 'Reconnecting'}</span>
         </div>
         <div role="group" aria-label="Tender filter" className="mb-4 flex flex-wrap gap-2">
           {filters.map(([key, label]) => <GlowButton key={key} variant={filter === key ? 'primary' : 'secondary'} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</GlowButton>)}
