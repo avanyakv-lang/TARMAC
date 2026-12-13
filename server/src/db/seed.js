@@ -1,4 +1,5 @@
 import { attachReport } from '../services/clusterService.js';
+import { requireThat } from '../utils/http.js';
 import { seedWhitefieldEscrow } from '../services/tenderWorkflow.js';
 import { DEMO_CITIZEN_ID, digOnceZones, rates, scheduledDate } from './reference.js';
 
@@ -34,6 +35,8 @@ export async function seedStore(store, { reset = false } = {}) {
     await tx.lockSeed();
     if (reset) {
       if (!['json', 'memory'].includes(store.mode)) throw new Error('Demo reset requires JSON or memory storage');
+      requireThat((await tx.list('users')).every((user) => !user.password_hash && user.email.endsWith('@demo.tarmac.test')),
+        409, 'Demo reset is unavailable while the ledger contains real accounts.');
       tx.clearDemoLedger();
     } else if (await tx.get('users', DEMO_CITIZEN_ID)) return { seeded: false };
 

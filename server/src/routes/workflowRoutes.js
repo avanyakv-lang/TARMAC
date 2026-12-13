@@ -19,7 +19,7 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
   const contractor = auth.roles('contractor');
   const mutate = (operation) => withWorkflow(store, operation);
 
-  router.post('/auth/demo-login', auth.demoLogin);
+
 
   router.post('/reports', citizen, async (req, res) => {
     const body = payload(req.body);
@@ -37,7 +37,7 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
       422, 'Image failed road-defect verification', verification);
     const location = capture.simulated ? { geocode_source: 'fallback' } : await geocoder.reverse(capture.lat, capture.lng);
     const result = await submitReport(store, {
-      id, user_id: req.user.id, lat: capture.lat, lng: capture.lng, bearing,
+      id, user_id: req.user.id, user_name: req.user.name, lat: capture.lat, lng: capture.lng, bearing,
       elevation_type: elevation, image_data_url: capture.image_data_url,
       defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea,
       road_name: location.road_name ?? (demoMode ? body.road_name?.trim() : undefined),
@@ -126,7 +126,7 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
 
     const body = payload(req.body);
     const evidence = await vision.verifyWarranty(body.capture ?? body, context.site);
-    const result = await mutate((tx) => warrantyCheckIn(tx, id, evidence, escrow));
+    const result = await mutate((tx) => warrantyCheckIn(tx, id, evidence, escrow, req.user));
     if (!result.duplicate) {
       if (result.released || result.payment_pending) emitEscrow(broadcast, id, result.milestone);
       else broadcast('WARRANTY_TRIGGERED', { tender_id: id, reason: 'defects_remaining' });

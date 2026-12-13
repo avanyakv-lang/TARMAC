@@ -9,6 +9,7 @@ import { createStore } from './db/store.js';
 import { seedStore } from './db/seed.js';
 import { createAuth } from './middleware/auth.js';
 import { readRoutes } from './routes/readRoutes.js';
+import { authRoutes } from './routes/auth.js';
 import { workflowRoutes } from './routes/workflowRoutes.js';
 import { createAgnesService } from './services/agnesService.js';
 import { startSlaMonitor, sweepOverdueSla } from './services/slaService.js';
@@ -95,6 +96,7 @@ export async function createApiServer({
       provider_status: { ...agnes.status(), geocoder: geocoder.status(), payments: escrow.providerStatus(), wards_loaded: wards.length },
       provider_details: { payment_connection: escrow.outcome(), supplemental_wards_loaded: additionalWards.length, storage_mode: database.mode },
     }));
+    app.use('/api', authRoutes({ store: database, auth }));
     app.use('/api', readRoutes({ store: database, auth, broadcast, demoMode, serverless }));
     app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }));
     app.use((_req, _res, next) => next(new HttpError(404, 'Route not found')));

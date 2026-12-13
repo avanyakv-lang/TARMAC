@@ -8,7 +8,9 @@ import { isAuditReady, WarrantyAuditCard, warrantyMilestone } from '../component
 import { GlassCard } from '../components/ui/GlassCard.jsx';
 import { GlowButton } from '../components/ui/GlowButton.jsx';
 import { useToast } from '../components/ui/ToastProvider.jsx';
-import { api, citizenPost, ensureCitizen, retryable } from '../lib/citizenApi.js';
+import { api, retryable } from '../lib/citizenApi.js';
+import { requestAccount } from '../lib/accountApi.js';
+import { AccountChip } from '../components/auth/AuthWindow.jsx';
 import { useCivicSocket } from '../lib/civicSocket.js';
 import { cn } from '../lib/cn.js';
 import { translations } from '../i18n/translations.js';
@@ -30,12 +32,12 @@ function remember(key, value) {
   try { localStorage.setItem('tarmac.citizen.' + key, value); } catch { /* The current render retains the preference. */ }
 }
 
-export function CitizenPortal() {
+export function CitizenPortal({ session }) {
   const [language, setLanguage] = useState(() => readPreference('language', 'en') === 'kn' ? 'kn' : 'en');
   const [compact, setCompact] = useState(() => readPreference('view', 'wide') === 'mobile');
   const [camera, setCamera] = useState(null);
   const [auditResults, setAuditResults] = useState({});
-  const [sessionError, setSessionError] = useState(false);
+
   const [providers, setProviders] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const device = useCaptureDevice();
@@ -47,24 +49,14 @@ export function CitizenPortal() {
     setCamera(null);
   });
   const live = transport !== 'offline';
-  const { records, enabled, reload, sync } = useOfflineReports(t, notify, refresh);
+  const { records, enabled, reload, sync } = useOfflineReports(session, t, notify, refresh);
   const { hash } = useLocation();
 
-  const startSession = useCallback(async () => {
-    if (!navigator.onLine) return;
-    try {
-      await ensureCitizen();
-      setSessionError(false);
-    } catch {
-      setSessionError(true);
-    }
-  }, []);
-
   useEffect(() => {
-    startSession();
+
     function online() {
       setIsOnline(true);
-      startSession();
+
       refresh();
     }
     const offline = () => setIsOnline(false);
@@ -74,7 +66,7 @@ export function CitizenPortal() {
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
     };
-  }, [refresh, startSession]);
+  }, [refresh]);
 
   useEffect(warmOfflineShell, []);
   useEffect(() => {
@@ -109,7 +101,7 @@ export function CitizenPortal() {
 
   async function saveOffline(report) {
     try {
-      await queueReport(report);
+      await queueReport(report, session.user.id);
       await reload();
     } catch {
       throw messageError('queueFailed');
@@ -121,7 +113,7 @@ export function CitizenPortal() {
   async function submitCapture(report) {
     if (camera.target) {
       if (!navigator.onLine) throw messageError('auditOffline');
-      const result = await citizenPost('/tenders/' + camera.target.tender.id + '/warranty-checkin', { capture: report.capture })
+      const result = await requestAccount(session, '/tenders/' + camera.target.tender.id + '/warranty-checkin', { body: { capture: report.capture } })
         .catch((error) => { throw messageError(retryable(error) && !navigator.onLine ? 'auditOffline' : 'auditIssue'); });
       const title = result.released ? 'auditSuccess' : result.payment_pending ? 'auditOrder' : 'auditHeld';
       setAuditResults((state) => ({ ...state, [camera.target.id]: result }));
@@ -133,7 +125,7 @@ export function CitizenPortal() {
     if (!navigator.onLine) return saveOffline(report);
     let result;
     try {
-      result = await citizenPost('/reports', report);
+      result = await requestAccount(session, '/reports', { body: report });
     } catch (error) {
       if (retryable(error)) return saveOffline(report);
       throw messageError(error.status === 422 ? 'locationIssue' : error.status === 401 ? 'sessionIssue' : 'reportIssue');
@@ -168,6 +160,7 @@ export function CitizenPortal() {
                 </button>
               ))}
             </div>
+            <AccountChip session={session} />
             <button type="button" onClick={toggleView} className="frosted-chrome hidden min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-ink lg:inline-flex">
               <Smartphone size={15} aria-hidden="true" />{compact ? t.wideView : t.mobileView}
             </button>
@@ -197,9 +190,6 @@ export function CitizenPortal() {
           </div>
         </GlassCard>
 
-        {sessionError && isOnline && <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {t.sessionIssue} <button type="button" onClick={startSession} className="font-bold underline">{t.retry}</button>
-        </p>}
         {enabled === false && <p role="status" className="text-sm text-slate-600">{t.syncUnavailable}</p>}
         {blocked.length > 0 && <div role="status" className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
           <p>{t.queueProblem(blocked.length)}</p>
@@ -291,19 +281,19 @@ function useLedger(onReset) {
   return { clusters, loading, failed, refresh, transport };
 }
 
-function useOfflineReports(t, notify, refresh) {
+function useOfflineReports(session, t, notify, refresh) {
   const [records, setRecords] = useState([]);
   const [enabled, setEnabled] = useState(null);
 
   const reload = useCallback(async () => {
     try {
-      const saved = await readQueue();
+      const saved = await readQueue(session.user);
       setRecords(saved);
       setEnabled(true);
     } catch {
       setEnabled(false);
     }
-  }, []);
+  }, [session.user]);
 
   const synced = useCallback(() => {
     notify({ title: t.synced, tone: 'success' });
@@ -312,10 +302,10 @@ function useOfflineReports(t, notify, refresh) {
 
   const sync = useCallback(() => {
     if (!navigator.onLine) return;
-    flushReports((report) => citizenPost('/reports', report), retryable, synced)
+    flushReports(session.user, (report) => requestAccount(session, '/reports', { body: report }), (error) => error.status === 401 || retryable(error), synced)
       .catch(() => setEnabled(false))
       .finally(reload);
-  }, [reload, synced]);
+  }, [reload, session, synced]);
 
   useEffect(() => {
     reload();

@@ -149,7 +149,7 @@ export async function warrantyContext(tx, tenderId) {
   return { tender, completion, warranty, window, site, duplicate: false };
 }
 
-export async function warrantyCheckIn(tx, tenderId, { capture, verification }, escrow) {
+export async function warrantyCheckIn(tx, tenderId, { capture, verification }, escrow, citizen) {
   const context = await warrantyContext(tx, tenderId);
   if (context.duplicate) return warrantyReceipt(context.tender, context.warranty, true);
   const { tender, warranty, completion } = context;
@@ -157,6 +157,7 @@ export async function warrantyCheckIn(tx, tenderId, { capture, verification }, e
     422, 'Warranty check-in requires a fresh, independent capture', verification);
   const captureFields = {
     day50_ready: true, day50_citizen_photo: capture.image_data_url,
+    day50_citizen_id: citizen?.id, day50_citizen_name: citizen?.name,
     defects_detected: verification.defects_remaining, proof_verification: verification,
   };
 

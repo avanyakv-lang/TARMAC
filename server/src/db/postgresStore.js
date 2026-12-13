@@ -103,6 +103,14 @@ function postgresTransaction(client, now) {
       );
       return rows.map((row) => presentRow(table, row));
     },
+    async findUsersByName(name, role) {
+      const where = role ? ' AND role = $2' : '';
+      const { rows } = await client.query(
+        'SELECT ' + projection('users') + ' FROM users WHERE lower(trim(name)) = lower(trim($1::text))' + where + ' LIMIT 2',
+        role ? [name, role] : [name],
+      );
+      return rows.map((user) => presentRow('users', user));
+    },
     async insert(table, values) {
       const row = newRow(table, values, now);
       const fields = Object.keys(row);

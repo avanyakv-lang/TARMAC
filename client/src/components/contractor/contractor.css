@@ -1,0 +1,17 @@
+@media (max-width: 639px) {
+  .contractor-frame {
+    max-width: 410px;
+    border: 1px solid rgb(15 23 42 / 0.07);
+    border-radius: 32px;
+    padding: 1rem 0.75rem 6.25rem;
+    background: rgb(255 255 255 / 0.45);
+  }
+  .dark .contractor-frame {
+    border-color: rgb(255 255 255 / 0.1);
+    background: rgb(17 24 39 / 0.45);
+  }
+  .contractor-dock { display: flex; }
+}
+.contractor-frame[data-preview="true"] { padding-bottom: 6.25rem; }
+.contractor-frame[data-preview="true"] dialog { max-width: 390px; }
+.contractor-frame :is(#contractor-overview, #contractor-tenders, #contractor-active-jobs) { scroll-margin-top: 9rem; }

@@ -3,6 +3,7 @@ import { useReducedMotion } from 'framer-motion';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { GlowButton } from './components/ui/GlowButton.jsx';
 import { TopNav } from './components/ui/TopNav.jsx';
+import { AccountGate } from './components/auth/AuthWindow.jsx';
 import { LandingPage } from './pages/LandingPage.jsx';
 
 const ContractorPortal = lazy(() => import('./pages/ContractorPortal.jsx').then(({ ContractorPortal }) => ({ default: ContractorPortal })));
@@ -32,9 +33,9 @@ export function App() {
       <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 pb-12 pt-7 sm:px-7 sm:pt-11">
         <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route path="/citizen" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Citizen workspace…</p>}><CitizenPortal /></Suspense>} />
+          <Route path="/citizen" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Citizen workspace…</p>}><AccountGate role="citizen">{(session) => <CitizenPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
           <Route path="/govt" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Government workspace…</p>}><GovtDashboard /></Suspense>} />
-          <Route path="/contractor" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Contractor workspace…</p>}><ContractorPortal /></Suspense>} />
+          <Route path="/contractor" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Contractor workspace…</p>}><AccountGate role="contractor">{(session) => <ContractorPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
           <Route path="*" element={<><h1 className="page-title">Page not found</h1><GlowButton to="/" className="mt-5">Back to overview</GlowButton></>} />
         </Routes>
       </main>

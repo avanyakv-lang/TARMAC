@@ -12,6 +12,13 @@ CREATE TABLE IF NOT EXISTS users (
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS phone text,
+  ADD COLUMN IF NOT EXISTS address text,
+  ADD COLUMN IF NOT EXISTS password_hash text;
+CREATE UNIQUE INDEX IF NOT EXISTS users_role_normalized_name_idx ON users (role, lower(trim(name)));
+CREATE INDEX IF NOT EXISTS users_normalized_name_idx ON users (lower(trim(name)));
+
 CREATE TABLE IF NOT EXISTS clusters (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   center_lat double precision NOT NULL CHECK (center_lat BETWEEN -90 AND 90),
@@ -155,6 +162,11 @@ CREATE TABLE IF NOT EXISTS dig_once_zones (
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS dig_once_zones_geom_gist ON dig_once_zones USING gist (geom);
+
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS user_name text;
+ALTER TABLE milestones
+  ADD COLUMN IF NOT EXISTS day50_citizen_id uuid REFERENCES users(id),
+  ADD COLUMN IF NOT EXISTS day50_citizen_name text;
 
 ALTER TABLE reports
   ADD COLUMN IF NOT EXISTS road_name text,

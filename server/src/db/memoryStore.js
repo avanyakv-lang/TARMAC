@@ -61,6 +61,11 @@ function memoryTransaction(data, now) {
       throw Object.assign(new Error('Winning bid must belong to the same tender'), { code: '23503' });
     }
 
+    if (table === 'users' && Object.values(data.users).some((user) =>
+      user.id !== row.id && user.role === row.role && normalizedName(user.name) === normalizedName(row.name))) {
+      throw Object.assign(new Error('Duplicate account name'), { code: '23505', constraint: 'users_role_normalized_name_idx' });
+    }
+
     const uniqueBy = { users: ['email'], bids: ['tender_id', 'contractor_id'], milestones: ['tender_id', 'stage'] }[table];
     if (uniqueBy && Object.values(data[table]).some((existing) =>
       existing.id !== row.id && uniqueBy.every((name) => existing[name] === row[name]))) {
@@ -104,6 +109,11 @@ function memoryTransaction(data, now) {
       const fields = fieldsFor(table);
       return write(table, { ...Object.fromEntries(Object.keys(fields).map((name) => [name, row[name] ?? null])), ...patch });
     },
+    async findUsersByName(name, role) {
+      return Object.values(data.users)
+        .filter((user) => (!role || user.role === role) && normalizedName(user.name) === normalizedName(name))
+        .slice(0, 2).map((user) => output('users', user));
+    },
     async findNearestCluster(lat, lng, elevation, radius) {
       const nearest = Object.values(data.clusters)
         .filter((row) => row.elevation_type === elevation && row.status !== 'closed')
@@ -131,6 +141,10 @@ function memoryTransaction(data, now) {
       return output('dig_once_zones', match);
     },
   };
+}
+
+function normalizedName(name) {
+  return name.trim().toLowerCase();
 }
 
 function compareRows(table, a, b) {

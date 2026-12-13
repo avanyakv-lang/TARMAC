@@ -27,6 +27,6 @@ export async function createStore({
     : await openMemoryStore({ file: selected === 'json' ? resolve(serverPath, mockFile || 'var/ledger.json') : null, clock });
 
   const call = (method) => (...args) => store.transaction((tx) => tx[method](...args));
-  return { ...store, mode: selected, get: call('get'), list: call('list'), insert: call('insert'),
+  return { ...store, mode: selected, get: call('get'), list: call('list'), insert: call('insert'), findUsersByName: call('findUsersByName'),
     update: call('update'), lookupWard: call('lookupWard'), lookupDigOnce: call('lookupDigOnce') };
 }

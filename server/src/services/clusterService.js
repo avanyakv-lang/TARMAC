@@ -17,13 +17,13 @@ export function submitReport(store, input) {
 /** Transaction-scoped form used by atomic seed initialization. */
 export async function attachReport(tx, input, { newClusterId } = {}) {
   const {
-    id, user_id, lat, lng, bearing, elevation_type, image_data_url, defect_type,
+    id, user_id, user_name, lat, lng, bearing, elevation_type, image_data_url, defect_type,
     severity, estimated_area_m2, road_name, neighborhood, geocode_source, created_at,
   } = input;
   const report = newRow('reports', {
     ...(id === undefined ? {} : { id }),
     ...(created_at === undefined ? {} : { created_at }),
-    user_id, lat, lng, bearing, elevation_type: elevation_type ?? 'ground',
+    user_id, user_name, lat, lng, bearing, elevation_type: elevation_type ?? 'ground',
     image_data_url, defect_type, severity, estimated_area_m2, road_name, neighborhood, geocode_source,
   }, tx.now);
 

@@ -36,19 +36,23 @@ async function run(mode, operation) {
   });
 }
 
-export const readQueue = () => run('readonly', (store) => store.getAll());
+export async function readQueue(user) {
+  const records = await run('readonly', (store) => store.getAll());
+  // Legacy outbox entries were captured under the original demo citizen.
+  return records.filter((item) => item.userId === user.id || (!item.userId && user.demo));
+}
 export const removeQueuedReport = (id) => run('readwrite', (store) => store.delete(id));
 
-export function queueReport(report) {
+export function queueReport(report, userId) {
   return run('readwrite', (store) => store.put({
-    id: report.id, created: Date.now(), report: { ...report, offline_queued: true }, error: null,
+    id: report.id, userId, created: Date.now(), report: { ...report, offline_queued: true }, error: null,
   }));
 }
 
-export function flushReports(send, canRetry, onSynced) {
+export function flushReports(user, send, canRetry, onSynced) {
   if (!flushPromise) {
     flushPromise = (async () => {
-      const records = await readQueue();
+      const records = await readQueue(user);
       for (const item of records.sort((a, b) => a.created - b.created)) {
         if (!navigator.onLine) break;
         if (item.error) continue;

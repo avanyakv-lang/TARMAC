@@ -238,9 +238,11 @@ try {
     ]) {
       const before = requests.filter(({path: p}) => p === '/api/auth/demo-login').length;
       await citizen.click(selector('button[aria-label="Launch ' + name + '"]'));
+      if (role !== 'govt') await citizen.press('Continue with Demo Account');
       await citizen.has(heading);
       assert.equal(await citizen.evaluate('location.pathname'), path);
-      assert.ok(await citizen.evaluate('Boolean(JSON.parse(sessionStorage.getItem("tarmac.' + role + '.session"))?.token)'));
+      const storage = role === 'govt' ? 'sessionStorage.getItem("tarmac.govt.session")' : 'localStorage.getItem("tarmac.account.session")';
+      assert.ok(await citizen.evaluate('Boolean(JSON.parse(' + storage + ')?.token)'));
       assert.ok(requests.filter(({path: p}) => p === '/api/auth/demo-login').length > before);
       await noOverflow(citizen);
       await citizen.evaluate('document.querySelectorAll("[aria-label=\\"Dismiss notification\\"]").forEach(button=>button.click())');
@@ -275,6 +277,7 @@ try {
   const original = (await json('/clusters?view=summary')).find(({ road_name }) => road_name.includes('Koramangala 80ft'));
   await citizen.send('Page.bringToFront');
   await citizen.navigate('/citizen');
+  await citizen.press('Continue with Demo Account');
   await citizen.has('Report a road issue');
   await citizen.press('ಕನ್ನಡ');
   await citizen.has('ನಮ್ಮ ರಸ್ತೆಗಳು.');
@@ -325,8 +328,9 @@ try {
 
   await citizen.send('Page.bringToFront');
   await citizen.navigate('/contractor');
+  await citizen.press('Continue with Demo Account');
   await citizen.has('Tier-2 access required');
-  await citizen.has('Corridor Resurfacing (Tier 2+)');
+  assert.ok(await citizen.evaluate('Boolean(' + selector('button[aria-label="Corridor Resurfacing (Tier 2+)"]') + ')'));
   await eventually(async () => assert.ok(await citizen.evaluate('Boolean(' + selector('svg[aria-label="Trust Score 70 out of 100"]') + ')')), 'Tier 1 trust gauge');
   await citizen.press('Deccan Roadways Pvt Ltd');
   await eventually(async () => assert.ok(await citizen.evaluate('Boolean(' + selector('svg[aria-label="Trust Score 91 out of 100"]') + ')')), 'Tier 2 trust gauge');
@@ -369,12 +373,14 @@ try {
   const held = await json('/clusters/' + original.id);
   assert.equal(held.status, 'warranty_hold');
   assert.equal(Date.parse(held.warranty.warranty_ends_at) - Date.parse(held.warranty.started_at), 60 * 86400000);
+  await govt.has('Warranty hold', govtInspector);
   await govt.press('Jump to Day 50 (Warranty Audit)');
   await hasFrame('WARRANTY_TRIGGERED', ({tender_id}) => tender_id === tender.id);
   console.log('PASS real multipart match ' + (confidence * 100).toFixed(1) + '%, touch and mouse, 50% release and Day-50 unlock');
 
   await citizen.viewport(390);
   await citizen.navigate('/citizen#citizen-warranty');
+  await citizen.press('Continue with Demo Account');
   const audit = cardWith(clustered.road_name, selector('#citizen-warranty'));
   await photograph(citizen, 'citizen-warranty-camera.jpg', held, audit, 'Submit warranty photo', '20% Warranty Payout Released');
   await citizen.has('increased to 94/100');
@@ -383,6 +389,8 @@ try {
   assert.equal(completed.status, 'closed');
   assert.deepEqual(completed.milestones.map(({status}) => status), ['released','released','released']);
   await citizen.navigate('/contractor');
+  await citizen.press('Continue with Demo Account');
+  await citizen.press('Deccan Roadways Pvt Ltd');
   await eventually(async () => assert.ok(await citizen.evaluate('Boolean(' + selector('svg[aria-label="Trust Score 94 out of 100"]') + ')')), 'Updated contractor trust');
 
   await json('/demo/reset', { token: citizenAuth.token, body: {}, want: 403 });

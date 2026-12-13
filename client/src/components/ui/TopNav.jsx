@@ -1,6 +1,7 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import { useAccount, validAccount } from '../../lib/accountApi.js';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useCivicSocket } from '../../lib/civicSocket.js';
 import { cn } from '../../lib/cn.js';
@@ -21,7 +22,11 @@ export function TopNav({ demoUser }) {
   const dark = theme === 'dark';
   const ThemeIcon = dark ? Sun : Moon;
   const route = routes.find(({ to }) => to === pathname.replace(/\/$/, '') || to === pathname) ?? routes[0];
-  const { label, initials } = demoUser ?? { label: route.role, initials: route.initials };
+  const account = useAccount();
+  const role = route.to.slice(1);
+  const accountName = ['citizen', 'contractor'].includes(role) && validAccount(account, role) ? account.user.name : '';
+  const initialsForAccount = accountName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  const { label, initials } = demoUser ?? { label: accountName || route.role, initials: initialsForAccount || route.initials };
 
   return (
     <header className="sticky top-3 z-[1100] mx-auto w-full max-w-7xl px-3 sm:top-4 sm:px-7">
@@ -62,7 +67,7 @@ export function TopNav({ demoUser }) {
           </motion.button>
           <span className="flex shrink-0 items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 p-1 sm:pr-3">
             <span className="grid size-7 place-items-center rounded-full bg-indigo-100 font-mono text-[10px] font-semibold text-indigo-800" aria-hidden="true">{initials}</span>
-            <span className="sr-only text-xs font-bold text-slate-700 sm:not-sr-only">{label}</span>
+            <span className="sr-only text-xs font-bold text-slate-700 sm:not-sr-only sm:max-w-28 sm:truncate">{label}</span>
           </span>
         </div>
       </div>

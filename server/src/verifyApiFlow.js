@@ -191,6 +191,8 @@ async function run(url, events, otherEvents) {
   const released = await post(tenderPath + '/warranty-checkin', citizen.token, { capture: capture(4, reportPoint) });
   assert.equal(released.tender.status, 'completed');
   assert.equal(released.milestone.percentage, 20);
+  assert.equal(released.milestone.day50_citizen_id, citizen.user.id);
+  assert.equal(released.milestone.day50_citizen_name, citizen.user.name);
   assert.equal(released.milestone.day50_verified, true);
   assert.equal(released.contractor.completed_jobs_count, 2);
   assert.equal(released.contractor.kyc_tier, 2);
