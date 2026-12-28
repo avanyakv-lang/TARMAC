@@ -164,6 +164,13 @@ CREATE TABLE IF NOT EXISTS dig_once_zones (
 CREATE INDEX IF NOT EXISTS dig_once_zones_geom_gist ON dig_once_zones USING gist (geom);
 
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS user_name text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS watermark_hash text;
+ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_filename text;
+ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_mime_type text;
+ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_file_data text;
+ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_extracted_text text;
+ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_analysis_json jsonb;
+ALTER TABLE tenders ADD COLUMN IF NOT EXISTS quotation_comparison_json jsonb;
 ALTER TABLE milestones
   ADD COLUMN IF NOT EXISTS day50_citizen_id uuid REFERENCES users(id),
   ADD COLUMN IF NOT EXISTS day50_citizen_name text;

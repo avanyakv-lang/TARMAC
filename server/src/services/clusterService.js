@@ -18,13 +18,13 @@ export function submitReport(store, input) {
 export async function attachReport(tx, input, { newClusterId } = {}) {
   const {
     id, user_id, user_name, lat, lng, bearing, elevation_type, image_data_url, defect_type,
-    severity, estimated_area_m2, road_name, neighborhood, geocode_source, created_at,
+    severity, estimated_area_m2, road_name, neighborhood, geocode_source, created_at, watermark_hash,
   } = input;
   const report = newRow('reports', {
     ...(id === undefined ? {} : { id }),
     ...(created_at === undefined ? {} : { created_at }),
     user_id, user_name, lat, lng, bearing, elevation_type: elevation_type ?? 'ground',
-    image_data_url, defect_type, severity, estimated_area_m2, road_name, neighborhood, geocode_source,
+    image_data_url, defect_type, severity, estimated_area_m2, road_name, neighborhood, geocode_source, watermark_hash,
   }, tx.now);
 
   // The same-elevation lock prevents two nearby submissions from creating separate clusters.
@@ -32,7 +32,7 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
 
   const submitted = await tx.get('reports', report.id);
   if (submitted) {
-    const retryKeys = ['user_id', 'lat', 'lng', 'elevation_type', 'defect_type', 'severity', 'estimated_area_m2', 'bearing', 'image_data_url'];
+    const retryKeys = ['user_id', 'lat', 'lng', 'elevation_type', 'defect_type', 'severity', 'estimated_area_m2', 'bearing', 'image_data_url', 'watermark_hash'];
     if (retryKeys.some((key) => submitted[key] !== report[key])) throw Object.assign(new Error('Report ID is already in use'), { code: 'REPORT_ID_CONFLICT' });
     if (!submitted.cluster_id) throw new Error('Existing report has no cluster attachment');
     return { report: submitted, cluster: await tx.get('clusters', submitted.cluster_id), duplicate: true };

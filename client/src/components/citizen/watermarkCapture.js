@@ -11,7 +11,7 @@ export function captureClocks(now) {
   return { utc: now.toISOString().slice(11, 19), ist: ist.format(now) };
 }
 
-export async function watermarkCapture(source, { gps, bearing, elevation, simulated, preset }) {
+export async function watermarkCapture(source, { gps, bearing, elevation, simulated, preset, isAudit }) {
   const width = source.videoWidth || source.naturalWidth;
   const height = source.videoHeight || source.naturalHeight;
   if (!(width && height) || !crypto.subtle) throw new Error('Camera frame or secure hashing is unavailable');
@@ -54,7 +54,7 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
     hash,
     capture: {
       lat: gps.lat, lng: gps.lng, accuracy_m: gps.accuracy_m,
-      camera_locked: true, simulated, demo_location: Boolean(preset), captured_at: capturedAt, image_data_url: await jpegDataUrl(await encodeUploadJpeg(canvas)),
+      camera_locked: true, ...(!isAudit && { watermark_hash: hash }), simulated, demo_location: Boolean(preset), captured_at: capturedAt, image_data_url: await jpegDataUrl(await encodeUploadJpeg(canvas)),
     },
   };
 }

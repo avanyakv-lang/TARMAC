@@ -11,6 +11,7 @@ import { createAuth } from './middleware/auth.js';
 import { readRoutes } from './routes/readRoutes.js';
 import { authRoutes } from './routes/auth.js';
 import { workflowRoutes } from './routes/workflowRoutes.js';
+import { quotationRoutes } from './routes/tenders.js';
 import { createAgnesService } from './services/agnesService.js';
 import { startSlaMonitor, sweepOverdueSla } from './services/slaService.js';
 import { backfillSeedEscrow } from './services/tenderWorkflow.js';
@@ -98,6 +99,7 @@ export async function createApiServer({
     }));
     app.use('/api', authRoutes({ store: database, auth }));
     app.use('/api', readRoutes({ store: database, auth, broadcast, demoMode, serverless }));
+    app.use('/api', quotationRoutes({ store: database, auth, agnes }));
     app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }));
     app.use((_req, _res, next) => next(new HttpError(404, 'Route not found')));
     app.use(errorResponse);

@@ -66,12 +66,12 @@ function FilterRow({ title, selected, onSelect, options, t }) {
 
 function ClusterCard({ cluster, t }) {
   const { reports = [], tender, milestones = [] } = cluster;
-  const photo = reports.slice().reverse().find(({ image_data_url }) => image_data_url)?.image_data_url;
+  const photo = cluster.thumbnail_url ?? reports.slice().reverse().find(({ image_data_url }) => image_data_url)?.image_data_url;
   const ward = t.wards[cluster.ward_name] ?? cluster.ward_name ?? t.unknownWard;
   return (
     <GlassCard data-cluster-id={cluster.id} className="flex h-full flex-col overflow-hidden">
       <div className="relative grid aspect-[2.25/1] min-h-28 place-items-center overflow-hidden bg-slate-100">
-        {photo ? <img src={photo} alt={t.roadPhoto} loading="lazy" decoding="async" className={cn('absolute inset-0 size-full', photo.startsWith('data:image/svg') ? 'object-cover object-center' : 'bg-slate-900 object-contain')} />
+        {photo ? <img src={photo} alt={t.roadPhoto} loading="lazy" decoding="async" className={cn('absolute inset-0 size-full', (photo.startsWith('data:image/svg') || photo === cluster.thumbnail_url) ? 'object-cover object-center' : 'bg-slate-900 object-contain')} />
           : <Camera size={28} className="text-slate-500" aria-hidden="true" />}
         <span className="frosted-chrome absolute bottom-2.5 left-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold text-ink">
           <MapPin size={13} className="shrink-0 text-blue-700" aria-hidden="true" />{ward}

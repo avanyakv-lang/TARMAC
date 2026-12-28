@@ -58,8 +58,13 @@ async function connect(url) {
   const pending = new Map();
   let id = 0;
   const send = (method, params = {}) => new Promise((resolveCall, reject) => {
-    pending.set(++id, { resolveCall, reject });
-    socket.send(JSON.stringify({ id, method, params }));
+    const callId = ++id;
+    const timeout = setTimeout(() => { if (pending.delete(callId)) reject(new Error('Chrome command timed out: ' + method)); }, 8000);
+    pending.set(callId, {
+      resolveCall(value) { clearTimeout(timeout); resolveCall(value); },
+      reject(error) { clearTimeout(timeout); reject(error); },
+    });
+    socket.send(JSON.stringify({ id: callId, method, params }));
   });
   socket.addEventListener('message', ({ data }) => {
     const response = JSON.parse(data);
@@ -82,7 +87,7 @@ async function connect(url) {
       else resolveCall(response.result);
     }
   });
-  await Promise.all(['Runtime.enable', 'Log.enable', 'Network.enable', 'Page.enable', 'DOM.enable'].map((command) => send(command)));
+  for (const command of ['Runtime.enable', 'Log.enable', 'Network.enable', 'Page.enable', 'DOM.enable']) await send(command);
   const evaluate = async (expression) => {
     const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
     assert.equal(result.exceptionDetails, undefined, JSON.stringify(result.exceptionDetails));
@@ -122,11 +127,24 @@ const hasFrame = (type, verify = () => true) => eventually(() => assert.ok(frame
 const noOverflow = async (page) => assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
 
 async function photograph(page, source, location, scope, submitLabel, receipt) {
+  await page.send('Page.bringToFront');
   await page.send('Emulation.setGeolocationOverride', { latitude: location.center_lat, longitude: location.center_lng, accuracy: 4 });
   await page.evaluate('window.qaPhoto = ' + JSON.stringify(source));
   await page.press('Open Live Camera', scope);
   await page.has('CAMERA LOCK ACTIVE', dialog);
   await page.has(location.center_lat.toFixed(5), dialog);
+  await eventually(async () => {
+    assert.equal(await page.evaluate(`(() => {
+      const video = document.querySelector('dialog[open] video');
+      if (!video?.videoWidth || video.readyState < 2) return false;
+      const frame = document.createElement('canvas');
+      frame.width = frame.height = 24;
+      const context = frame.getContext('2d');
+      context.drawImage(video, 0, 0, 24, 24);
+      const pixels = context.getImageData(0, 0, 24, 24).data;
+      return pixels.some((channel, index) => index % 4 !== 3 && channel > 64);
+    })()`), true);
+  }, 'The browser camera fixture has delivered a photo');
   await page.press('Capture photo', dialog);
   await page.press(submitLabel, dialog);
   await page.has(receipt, dialog);
@@ -212,12 +230,12 @@ try {
       canvas.width = image.width;
       canvas.height = image.height;
       const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
       const stream = canvas.captureStream(20);
       const timer = setInterval(() => {
         if (stream.getVideoTracks()[0].readyState === 'ended') { clearInterval(timer); return; }
         context.drawImage(image, 0, 0);
       }, 50);
-      context.drawImage(image, 0, 0);
       return stream;
     };
   }` });
@@ -258,6 +276,64 @@ try {
   await govt.navigate('/govt');
   await govt.has('Live System Status · Connected');
   await govt.has('369 ward boundaries loaded');
+  const photoGallery = selector('[aria-label="Citizen photo gallery"]');
+  const photoStrip = selector('[aria-label="Citizen photo preview"]');
+  const photoTab = (count) => 'Citizen Photos (' + count + ')';
+  const clusterButton = (name) => 'Array.from(document.querySelectorAll("ul button")).find(button => button.innerText.includes(' + JSON.stringify(name) + '))';
+  const photoButton = (scope) => scope + '?.querySelector("[data-photo-id]")';
+  const pressKey = async (key, code) => {
+    await govt.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
+    await govt.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+  };
+  for (const width of [1440, 390]) {
+    await govt.viewport(width);
+    for (const dark of [false, true]) {
+      const themeSwitch = selector('button[aria-label="Switch to ' + (dark ? 'dark' : 'light') + ' mode"]');
+      if (await govt.evaluate('Boolean(' + themeSwitch + ')')) await govt.click(themeSwitch);
+      assert.equal(await govt.evaluate('document.documentElement.classList.contains("dark")'), dark);
+      for (const [road, count] of [['Koramangala 80ft', 6], ['Indiranagar 100ft', 4], ['Whitefield ITPL', 2]]) {
+        await govt.click(clusterButton(road));
+        await govt.has(road, govtInspector);
+        await govt.has(count + ' photos', clusterButton(road));
+        await govt.press(count > 4 ? '+' + (count - 4) + ' more · View all' : 'View all', photoStrip);
+        await govt.has(photoTab(count), govtInspector);
+        const images = photoGallery + '?.querySelectorAll("img")';
+        await eventually(async () => {
+          assert.equal(await govt.evaluate(images + '.length'), count);
+          await govt.evaluate('Array.from(' + images + ').forEach(image => image.loading = "eager")');
+          assert.equal(await govt.evaluate('Array.from(' + images + ').filter(image => image.naturalWidth > 0).length'), count);
+          assert.equal(await govt.evaluate(photoStrip + '.querySelectorAll("img").length'), Math.min(count, 4));
+        }, 'All citizen photo thumbnails render on ' + road);
+        await noOverflow(govt);
+        const opener = photoButton(photoStrip);
+        await govt.evaluate(opener + '.focus()');
+        await govt.click(opener);
+        await govt.has('1 of ' + count, dialog);
+        assert.equal(await govt.evaluate(dialog + '.matches(":modal")'), true);
+        assert.ok(await govt.evaluate('(() => {const modal = ' + dialog + ';const bounds = modal.getBoundingClientRect();return bounds.width <= innerWidth && modal.scrollWidth <= modal.clientWidth && [...modal.querySelectorAll("button")].every(button=>button.getBoundingClientRect().bottom<=innerHeight);})()'));
+        assert.equal(await govt.evaluate('getComputedStyle(' + dialog + '.querySelector("img")).objectFit'), 'contain');
+        await govt.has('Aarav Sharma', dialog);
+        await govt.press('Next', dialog);
+        await govt.has('2 of ' + count, dialog);
+        await pressKey('ArrowLeft', 37);
+        await govt.has('1 of ' + count, dialog);
+        await pressKey('ArrowRight', 39);
+        await govt.has('2 of ' + count, dialog);
+        await govt.press('Previous', dialog);
+        await govt.has('1 of ' + count, dialog);
+        await pressKey('Escape', 27);
+        await eventually(async () => assert.equal(await govt.evaluate('Boolean(' + dialog + ')'), false), 'Escape closes the lightbox');
+        assert.equal(await govt.evaluate('document.activeElement === ' + opener), true);
+        await govt.click(photoButton(photoGallery));
+        await govt.press('Close', dialog);
+      }
+    }
+  }
+  await govt.viewport(1440);
+  await govt.click(selector('button[aria-label="Switch to light mode"]'));
+  await govt.click(clusterButton('Koramangala 80ft'));
+  await govt.press(photoTab(6), govtInspector);
+  console.log('PASS citizen photo counts and grids across three clusters, both themes and viewports, plus button and keyboard lightbox navigation');
   await govt.set('select[aria-label="Ward boundaries"]', 'bbmp');
   await govt.has('225 ward boundaries loaded');
   await govt.set('select[aria-label="Ward boundaries"]', 'gba');
@@ -292,6 +368,16 @@ try {
   if (!offline) assert.ok(clustered.road_name && !clustered.road_name.includes('Sony World'));
   await hasFrame('REPORT_CREATED', ({cluster_id}) => cluster_id === original.id);
   await govt.has('7 upvotes');
+  await govt.has(photoTab(7), govtInspector);
+  const [latestPhoto] = await json('/clusters/' + original.id + '/reports');
+  assert.match(latestPhoto.watermark_hash, /^[A-F0-9]{12}$/);
+  await eventually(async () => {
+    assert.equal(await govt.evaluate(photoButton(photoGallery) + '?.dataset.photoId'), latestPhoto.id);
+    assert.ok(await govt.evaluate(photoButton(photoGallery) + '?.querySelector("img").naturalWidth > 0'));
+  }, 'Latest citizen capture is the first photo without reloading /govt');
+  await govt.has('Verified capture', photoGallery);
+  await govt.press('Agnes AI Brief', govtInspector);
+  console.log('PASS browser camera report appears first in the open government gallery over WebSockets');
   const citizenAuth = await json('/auth/demo-login', { body: { role: 'citizen' } });
   const flyover = await json('/reports', { token: citizenAuth.token, want: 201, body: { elevation_type: 'flyover', defect_type: 'pothole', severity: 'low', estimated_area_m2: 1,
     capture: { lat: original.center_lat, lng: original.center_lng, camera_locked: true, captured_at: new Date().toISOString(), image_data_url: photo } } });

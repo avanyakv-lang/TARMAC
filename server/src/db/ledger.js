@@ -48,6 +48,7 @@ export const ledger = {
     ...created,
     user_id: ref('users'),
     user_name: optional(text),
+    watermark_hash: optional(text),
     lat: latitude,
     lng: longitude,
     bearing: optional({ kind: 'number', min: 0, exclusiveMax: 360 }),
@@ -91,6 +92,7 @@ export const ledger = {
     monsoon_delay_days: zero,
     status: withDefault(oneOf('open', 'awarded', 'proof_submitted', 'warranty_hold', 'completed'), 'open'),
     winning_bid_id: optional(ref('bids')),
+    quotation_comparison_json: optional(json),
     contractor_id: optional(ref('users')),
   },
   bids: {
@@ -107,6 +109,11 @@ export const ledger = {
     time_score: optional(decimal(0, 15, 3)),
     composite_score: optional(decimal(0, 100, 3)),
     ai_ranking_explanation: optional(text),
+    quotation_filename: optional(text),
+    quotation_mime_type: optional(text),
+    quotation_file_data: optional(text),
+    quotation_extracted_text: optional(text),
+    quotation_analysis_json: optional(json),
   },
   dig_once_zones: {
     ...created,

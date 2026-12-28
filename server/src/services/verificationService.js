@@ -75,7 +75,11 @@ export function createVerificationService({
   return {
     async verifyCitizen(input, defectType, { offlineQueued = false } = {}) {
       choice(defectType, 'defect_type', captureLabels);
+      const watermark = input?.watermark_hash;
+      requireThat(watermark === undefined || typeof watermark === 'string' && /^(?:[a-f0-9]{12}|[a-f0-9]{64})$/i.test(watermark),
+        400, 'report.watermark_hash must be a SHA-256 fingerprint');
       const capture = await validateCapture(input, clock(), 'report', { maxAge: offlineQueued ? offlineReportAge : liveAge, allowDemo: demoMode });
+      capture.watermark_hash = watermark?.toUpperCase();
       const verification = await inspect('citizen', [capture], defectType);
       return { capture: publicCapture(capture), verification: { ...verification, bg_match_confidence: null, fraud_alert: null } };
     },

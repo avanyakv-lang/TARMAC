@@ -4,6 +4,7 @@ import multer from 'multer';
 import { maxImageBytes } from '../services/imageAnalysis.js';
 import { milestoneMode } from '../services/escrowService.js';
 import { placeBid } from '../services/biddingService.js';
+import { parseQuotation } from '../utils/quotationParser.js';
 import { submitReport } from '../services/clusterService.js';
 import { slaEvent, timeWarp } from '../services/slaService.js';
 import {
@@ -38,7 +39,7 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
     const location = capture.simulated ? { geocode_source: 'fallback' } : await geocoder.reverse(capture.lat, capture.lng);
     const result = await submitReport(store, {
       id, user_id: req.user.id, user_name: req.user.name, lat: capture.lat, lng: capture.lng, bearing,
-      elevation_type: elevation, image_data_url: capture.image_data_url,
+      elevation_type: elevation, image_data_url: capture.image_data_url, watermark_hash: capture.watermark_hash,
       defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea,
       road_name: location.road_name ?? (demoMode ? body.road_name?.trim() : undefined),
       neighborhood: location.neighborhood, geocode_source: location.geocode_source,
@@ -83,10 +84,15 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
     res.status(result.duplicate ? 200 : 201).json(result);
   });
 
-  router.post('/tenders/:id/bid', contractor, async (req, res) => {
+  router.post(['/tenders/:id/bid', '/tenders/:id/bids'], contractor, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
     const body = payload(req.body);
-    const result = await mutate((tx) => placeBid(tx, id, req.user.id, body));
+    requireThat(body.bid_price === undefined || body.price_inr === undefined || body.bid_price === body.price_inr,
+      400, 'bid_price and price_inr must agree');
+    const quotation = await parseQuotation(body);
+    const result = await mutate((tx) => placeBid(tx, id, req.user.id, {
+      price_inr: body.bid_price ?? body.price_inr, timeline_days: body.timeline_days,
+    }, quotation));
     if (!result.duplicate) {
       broadcast('BID_PLACED', { tender_id: id, bid_id: result.bid.id, total_bids: result.bids.length, low_ball_warning: result.bid.low_ball_warning });
     }

@@ -66,7 +66,7 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
     try {
       const bearing = device.bearing;
       const shot = await watermarkCapture(simulated ? demoFrame.current : video.current, {
-        gps, bearing, elevation, simulated, preset,
+        gps, bearing, elevation, simulated, preset, isAudit,
       });
       if (mounted.current) {
         frame.current = { id: crypto.randomUUID(), elevation_type: elevation, defect_type: defect, severity, estimated_area_m2: Number(area), ...(bearing == null ? {} : { bearing }), capture: shot.capture };

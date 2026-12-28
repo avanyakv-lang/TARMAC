@@ -5,6 +5,22 @@ import { haversineMeters, pointInPolygon, pointIntersectsPolygon } from '../util
 import { changesFor, criteriaFor, fieldsFor, ledger, newRow, presentRow, toRecordId, validateRecord } from './ledger.js';
 import { wardCandidates } from './reference.js';
 
+function linkMedia(table, row) {
+  const link = (field, url) => row[field]?.startsWith('data:') ? url : row[field];
+  if (table === 'reports') return { ...row, image_data_url: link('image_data_url', '/api/media/reports/' + row.id) };
+  if (table === 'bids') {
+    const { quotation_file_data, quotation_extracted_text, quotation_analysis_json, ...metadata } = row;
+    return metadata;
+  }
+  if (table !== 'milestones') return row;
+  const base = '/api/media/milestones/' + row.id;
+  return {
+    ...row, before_image_url: link('before_image_url', base + '/before'),
+    after_image_url: link('after_image_url', base + '/after'),
+    day50_citizen_photo: link('day50_citizen_photo', base + '/warranty'),
+  };
+}
+
 export async function openMemoryStore({ file, clock }) {
   let data = Object.fromEntries(Object.keys(ledger).map((table) => [table, {}]));
   if (file) {
@@ -90,12 +106,13 @@ function memoryTransaction(data, now) {
       fieldsFor(table);
       return output(table, data[table][toRecordId(id)]);
     },
-    async list(table, criteria = {}) {
+    async list(table, criteria = {}, { mediaLinks = false } = {}) {
       const filters = Object.entries(criteriaFor(table, criteria));
       return Object.values(data[table])
         .map((row) => output(table, row))
         .filter((row) => filters.every(([key, value]) => row[key] === value))
-        .sort((a, b) => compareRows(table, a, b));
+        .sort((a, b) => compareRows(table, a, b))
+        .map((row) => mediaLinks ? linkMedia(table, row) : row);
     },
     async insert(table, values) {
       const row = newRow(table, values, now);
@@ -108,6 +125,19 @@ function memoryTransaction(data, now) {
       if (!row) return null;
       const fields = fieldsFor(table);
       return write(table, { ...Object.fromEntries(Object.keys(fields).map((name) => [name, row[name] ?? null])), ...patch });
+    },
+    async clusterPhotoSummaries() {
+      const summaries = new Map();
+      for (const report of Object.values(data.reports)) {
+        if (!report.cluster_id || !report.image_data_url) continue;
+        const entry = summaries.get(report.cluster_id) ?? { photo_count: 0, latest: null };
+        entry.photo_count += 1;
+        if (!entry.latest || compareRows('reports', entry.latest, report) < 0) entry.latest = report;
+        summaries.set(report.cluster_id, entry);
+      }
+      return Array.from(summaries, ([cluster_id, { photo_count, latest }]) => ({
+        cluster_id, photo_count, thumbnail_url: linkMedia('reports', latest).image_data_url,
+      }));
     },
     async findUsersByName(name, role) {
       return Object.values(data.users)

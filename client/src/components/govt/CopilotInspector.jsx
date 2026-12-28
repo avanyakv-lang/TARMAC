@@ -4,15 +4,23 @@ import { GlassCard } from '../ui/GlassCard.jsx';
 import { GlowButton } from '../ui/GlowButton.jsx';
 import { StatusBadge } from '../ui/StatusBadge.jsx';
 import { clusterName, govtRequest, rupees } from './govtApi.js';
+import { CitizenPhotoGallery, CitizenPhotoStrip, useClusterPhotos } from './CitizenPhotoGallery.jsx';
+import { PhotoLightbox } from './PhotoLightbox.jsx';
+import { QuotationAnalysisPanel, QuotationPreview } from './QuotationAnalysisPanel.jsx';
 
 const tabs = ['Agnes AI Brief', 'Bids (60/25/15)', 'Escrow & Proof'];
 const stages = [['mobilization_30', '30% Mobilization'], ['completion_50', '50% Completion'], ['warranty_20', '20% 60-Day Warranty']];
 
-export function CopilotInspector({ cluster, refresh, paymentMode, enabled }) {
+export function CopilotInspector({ cluster, photoCount, photoRevision, refresh, paymentMode, enabled }) {
   const [tab, setTab] = useState(0);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [photoId, setPhotoId] = useState(null);
+  const [quotation, setQuotation] = useState(null);
+  const { photos, failed, reload } = useClusterPhotos(cluster?.id, photoRevision);
+  const photoIndex = photos?.findIndex((photo) => photo.id === photoId) ?? -1;
+  const shownCount = photos?.length ?? photoCount;
   if (!cluster) return <GlassCard className="p-5"><h2 className="text-xl font-bold">Cluster inspector</h2><p className="mt-2 text-sm text-slate-600">Select a cluster on the map or in the review queue.</p></GlassCard>;
   const { id, tender, ai_brief: brief } = cluster;
   const analyze = '/clusters/' + id + '/analyze';
@@ -36,8 +44,9 @@ export function CopilotInspector({ cluster, refresh, paymentMode, enabled }) {
       <div><p className="eyebrow">{cluster.ward_name || 'Bengaluru'}</p><h2 className="mt-1 text-xl font-bold tracking-tight">{clusterName(cluster)}</h2></div>
       <StatusBadge status={cluster.status} />
     </div>
-    <div role="group" aria-label="Inspector views" className="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1">
-      {tabs.map((name, index) => <button type="button" key={name} aria-pressed={index === tab} onClick={() => setTab(index)} className={'min-h-10 rounded-xl px-1.5 text-xs font-bold ' + (index === tab ? 'bg-white text-ink shadow-sm' : 'text-slate-600')}>{name}</button>)}
+    <CitizenPhotoStrip photos={photos} count={shownCount} onOpen={setPhotoId} onViewAll={() => setTab(3)} />
+    <div role="group" aria-label="Inspector views" className="mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
+      {[...tabs, 'Citizen Photos (' + shownCount + ')'].map((name, index) => <button type="button" key={index} aria-pressed={index === tab} onClick={() => setTab(index)} className={'min-h-10 rounded-xl px-1.5 text-xs font-bold ' + (index === tab ? 'bg-white text-ink shadow-sm' : 'text-slate-600')}>{name}</button>)}
     </div>
     {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{error}</p>}
     {tab === 0 && <div className="mt-4 space-y-3">
@@ -65,6 +74,9 @@ export function CopilotInspector({ cluster, refresh, paymentMode, enabled }) {
       </div>
     </div>}
     {tab === 1 && <div className="mt-4 space-y-3">
+      {tender && <QuotationAnalysisPanel key={tender.id + ':' + cluster.ranked_bids?.map(({ id }) => id).sort().join(',')}
+        tender={tender} bids={cluster.ranked_bids ?? []} enabled={enabled} awarding={!!busy}
+        onAward={(bidId) => run(bidId, tenderAction('award'), { bid_id: bidId })} />}
       {!cluster.ranked_bids?.length && <p className="text-sm text-slate-600">No bids submitted for this cluster.</p>}
       {cluster.ranked_bids?.map((bid, index) => <article key={bid.id} className="space-y-2 rounded-2xl border border-slate-200 p-3">
         <div className="flex flex-wrap justify-between gap-2"><h3 className="text-sm font-bold">{index + 1}. {bid.contractor_name}</h3><span className="font-mono text-xs font-semibold">{rupees.format(bid.price_inr)}</span></div>
@@ -73,6 +85,10 @@ export function CopilotInspector({ cluster, refresh, paymentMode, enabled }) {
           {[['price_score', 'bg-blue-600'], ['trust_component', 'bg-emerald-500'], ['time_score', 'bg-indigo-500']].map(([field, color]) => <span key={field} className={color} style={{ width: (bid[field] ?? 0) + '%' }} />)}
         </div>
         <p className="text-xs text-slate-600">Price {bid.price_score}/60 · Trust {bid.trust_component}/25 · Timeline {bid.time_score}/15</p>
+        {bid.quotation_attached && <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">Quotation attached</span>
+          <GlowButton variant="secondary" disabled={!enabled} onClick={() => setQuotation(bid)}>View / Download Quote</GlowButton>
+        </div>}
         {bid.low_ball_warning && <Notice tone="amber">Low-Ball Abandonment Warning</Notice>}
         <p className="text-xs leading-5 text-slate-600">{bid.ai_ranking_explanation}</p>
         {tender?.status === 'open' && <GlowButton loading={busy === bid.id} disabled={!enabled || !!busy} onClick={() => run(bid.id, tenderAction('award'), { bid_id: bid.id })}>{payments ? 'Award Tender & Create 30% Test Order' : 'Award Tender & Release 30% Mobilization'}</GlowButton>}
@@ -95,6 +111,10 @@ export function CopilotInspector({ cluster, refresh, paymentMode, enabled }) {
         {tender?.status === 'proof_submitted' && <GlowButton disabled={!enabled || !!busy || completion.bg_match_confidence <= .75 || completion.defects_detected?.length !== 0} loading={busy === 'proof'} onClick={() => run('proof', tenderAction('approve-completion'))}>{payments ? 'Approve Proof & Create 50% Test Order' : 'Approve Proof & Release 50% Completion'}</GlowButton>}
       </div>}
     </div>}
+    {quotation && <QuotationPreview bid={quotation} onClose={() => setQuotation(null)} />}
+    {tab === 3 && <CitizenPhotoGallery photos={photos} failed={failed} onRetry={reload} onOpen={setPhotoId} />}
+    {photoIndex >= 0 && <PhotoLightbox photos={photos} index={photoIndex} street={clusterName(cluster)}
+      onSelect={setPhotoId} onClose={() => setPhotoId(null)} />}
   </GlassCard>;
 }
 const tones = { rose: 'bg-rose-50 text-rose-900', amber: 'bg-amber-50 text-amber-900', blue: 'bg-blue-50 text-blue-900', green: 'bg-emerald-50 text-emerald-900' };

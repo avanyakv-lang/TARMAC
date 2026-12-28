@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { GlowButton } from '../ui/GlowButton.jsx';
 import { rupees } from '../govt/govtApi.js';
+import { QuotationUpload } from './QuotationUpload.jsx';
 
 const round = (number) => Number(number.toFixed(3));
 const paise = (amount) => BigInt(Math.round(amount * 100));
@@ -37,12 +38,15 @@ export function BidLeaderboard({ bids }) {
   </ol>;
 }
 
-export function BidModal({ tender, user, bids, submit, close }) {
+export function BidModal({ tender, user, bids, submit, close, demoMode, compact }) {
   const dialog = useRef(null);
   const plannedDays = tender.base_timeline_days + (tender.monsoon_delay_days ?? 0);
   const [price, setPrice] = useState(String(tender.budget_max));
   const [days, setDays] = useState(String(plannedDays));
   const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState(null);
+  const [notes, setNotes] = useState('');
+  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const amount = Number(Number(price).toFixed(2));
   const duration = Number(days);
@@ -61,16 +65,22 @@ export function BidModal({ tender, user, bids, submit, close }) {
 
   async function send(event) {
     event.preventDefault();
-    if (!valid || busy) return;
+    if (!valid || busy || processing) return;
     setBusy(true);
     setError('');
-    try { await submit({ price_inr: amount, timeline_days: duration }); close(); }
+    try {
+      await submit({
+        bid_price: amount, timeline_days: duration, quotation_notes: notes.trim(),
+        ...(file && { quotation_filename: file.filename, quotation_mime_type: file.mime, quotation_file_data: file.data }),
+      });
+      close();
+    }
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
 
   return <dialog ref={dialog} onCancel={(event) => { event.preventDefault(); if (!busy) close(); }} aria-labelledby="bid-title"
-    className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-3xl bg-white p-5 text-ink shadow-xl backdrop:bg-slate-900/30">
+    className={'fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] overflow-auto rounded-3xl bg-white p-5 text-ink shadow-xl backdrop:bg-slate-900/30 ' + (compact ? 'max-w-[410px]' : 'max-w-lg')}>
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="bid-title" className="text-xl font-bold">Prepare your bid</h2><GlowButton variant="secondary" disabled={busy} onClick={close}>Close</GlowButton></div>
     <p className="mt-1 text-sm text-slate-600">{tender.title}</p>
     <form onSubmit={send} className="mt-5 grid gap-4">
@@ -82,8 +92,10 @@ export function BidModal({ tender, user, bids, submit, close }) {
         <p className="mt-2 text-xs text-slate-600">Price and timeline compare against the lowest and fastest offers, including yours.</p>
       </div>
       {risk && <p className="rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status">Low-Ball Abandonment Risk Flagged — Trust Score (25%) protects against under-bidding.</p>}
+      <QuotationUpload file={file} notes={notes} disabled={busy || processing} demoMode={demoMode}
+        onFile={setFile} onNotes={setNotes} onProcessing={setProcessing} />
       {error && <p role="alert" className="text-sm font-semibold text-rose-800">{error}</p>}
-      <GlowButton type="submit" loading={busy} disabled={!valid}>Submit bid</GlowButton>
+      <GlowButton type="submit" loading={busy || processing} disabled={!valid || processing}>Submit bid</GlowButton>
     </form>
   </dialog>;
 }

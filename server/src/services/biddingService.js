@@ -12,10 +12,11 @@ const riskNote = 'Abandonment Risk Flagged';
 export function exposeBid(tender, bid) {
   const paise = (amount) => BigInt(Math.round(amount * 100));
   const lowBall = paise(bid.price_inr) * 100n < paise(tender.budget_min) * 65n;
-  return { ...bid, low_ball_warning: lowBall, risk_note: lowBall ? riskNote : null };
+  const { quotation_file_data, quotation_extracted_text, quotation_analysis_json, ...publicBid } = bid;
+  return { ...publicBid, quotation_attached: Boolean(bid.quotation_filename), low_ball_warning: lowBall, risk_note: lowBall ? riskNote : null };
 }
 
-export async function placeBid(tx, tenderId, userId, values) {
+export async function placeBid(tx, tenderId, userId, values, quotation = {}) {
   const tender = await found(tx, 'tenders', tenderId, 'Tender');
   requireThat(tender.status === 'open', 409, 'This tender is no longer accepting bids');
   const contractor = await found(tx, 'users', userId, 'Contractor');
@@ -27,22 +28,26 @@ export async function placeBid(tx, tenderId, userId, values) {
 
   const existing = await tx.list('bids', { tender_id: tender.id });
   const prior = existing.find((bid) => bid.contractor_id === contractor.id);
+  const { quotation_comparison_json, ...publicTender } = tender;
   if (prior) {
-    requireThat(prior.price_inr === price && prior.timeline_days === days, 409, 'This contractor already has a different bid for this tender');
-    return { tender, bid: exposeBid(tender, prior), bids: existing.map((bid) => exposeBid(tender, bid)), duplicate: true };
+    const quoteFields = ['quotation_filename', 'quotation_mime_type', 'quotation_file_data', 'quotation_extracted_text'];
+    const sameQuotation = quoteFields.every((key) => (prior[key] ?? null) === (quotation[key] ?? null));
+    requireThat(prior.price_inr === price && prior.timeline_days === days && sameQuotation, 409, 'This contractor already has a different bid for this tender');
+    return { tender: publicTender, bid: exposeBid(tender, prior), bids: existing.map((bid) => exposeBid(tender, bid)), duplicate: true };
   }
 
   const bid = await tx.insert('bids', {
     tender_id: tender.id, contractor_id: contractor.id, contractor_name: contractor.name,
     contractor_tier: contractor.kyc_tier, contractor_trust_score: contractor.trust_score,
-    price_inr: price, timeline_days: days,
+    price_inr: price, timeline_days: days, ...quotation,
   });
   const ranked = rankBids(tender, [...existing, bid]);
   const saved = [];
   for (const { id, ...scores } of ranked) {
     saved.push(exposeBid(tender, await tx.update('bids', id, scores)));
   }
-  return { tender, bid: saved.find((item) => item.id === bid.id), bids: saved, duplicate: false };
+  if (quotation_comparison_json) await tx.update('tenders', tender.id, { quotation_comparison_json: null });
+  return { tender: publicTender, bid: saved.find((item) => item.id === bid.id), bids: saved, duplicate: false };
 }
 
 function rankBids(tender, bids) {

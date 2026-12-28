@@ -15,7 +15,7 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
   const router = Router();
 
   router.use(digOnceRoutes({ store, auth, broadcast }));
-  if (serverless) router.use(mediaRoutes(store));
+  router.use(mediaRoutes(store));
   router.get('/geo/wards', (req, res) => {
     const layer = choice(req.query.layer ?? 'bbmp', 'layer', ['bbmp', 'gba']);
     res.type('application/geo+json').send(layer === 'gba' ? additionalWardLayer : wardLayer);
@@ -43,27 +43,56 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
     const summary = req.query.view === 'summary';
     const clusters = await store.transaction(async (tx) => {
       const rows = await tx.list('clusters', filters);
-      const reports = summary ? new Map() : grouped(await tx.list('reports'), 'cluster_id');
+      const photos = new Map((await tx.clusterPhotoSummaries()).map(({ cluster_id, ...counts }) => [cluster_id, counts]));
+      const reports = summary ? new Map() : grouped(await tx.list('reports', {}, { mediaLinks: true }), 'cluster_id');
       const tenders = grouped(await tx.list('tenders'), 'cluster_id');
-      const bids = grouped(await tx.list('bids'), 'tender_id');
-      const milestones = grouped(await tx.list('milestones'), 'tender_id');
+      const bids = grouped(await tx.list('bids', {}, { mediaLinks: true }), 'tender_id');
+      const milestones = grouped(await tx.list('milestones', {}, { mediaLinks: true }), 'tender_id');
       return rows.map((cluster) => {
         const [tender] = tenders.get(cluster.id) ?? [];
         const stages = milestones.get(tender?.id) ?? [];
-        return clusterRecord(cluster, reports.get(cluster.id) ?? [], tender, bids.get(tender?.id) ?? [],
+        const counts = photos.get(cluster.id) ?? { photo_count: 0, thumbnail_url: null };
+        return clusterRecord({ ...cluster, ...counts }, reports.get(cluster.id) ?? [], tender, bids.get(tender?.id) ?? [],
           summary ? stages.map(({ before_image_url, after_image_url, day50_citizen_photo, ...stage }) => stage) : stages);
       });
     });
-    res.json(serverless && !summary ? clusters.map(withMediaLinks) : clusters);
+    res.json(clusters);
+  });
+
+  router.get('/clusters/:id/reports', async (req, res) => {
+    const id = recordId(req.params.id, 'Cluster ID');
+    const reports = await store.transaction(async (tx) => {
+      await found(tx, 'clusters', id, 'Cluster');
+      const rows = await tx.list('reports', { cluster_id: id }, { mediaLinks: true });
+      const names = new Map();
+      for (const { user_id, user_name } of rows) {
+        if (!user_name && user_id && !names.has(user_id)) names.set(user_id, tx.get('users', user_id));
+      }
+      return Promise.all(rows.reverse().map(async (report) => ({
+        id: report.id,
+        cluster_id: id,
+        photo_url: report.image_data_url || null,
+        defect_type: report.defect_type,
+        severity: report.severity,
+        elevation: report.elevation_type,
+        lat: report.lat,
+        lng: report.lng,
+        created_at: report.created_at,
+        watermark_hash: report.watermark_hash,
+        estimated_area_sqm: report.estimated_area_m2,
+        reporter_name: report.user_name || (await names.get(report.user_id))?.name || null,
+      })));
+    });
+    res.json(reports);
   });
 
   router.get('/clusters/:id', async (req, res) => {
     const id = recordId(req.params.id, 'Cluster ID');
     const detail = await store.transaction(async (tx) => {
       const cluster = await found(tx, 'clusters', id, 'Cluster');
-      const reports = await tx.list('reports', { cluster_id: id });
+      const reports = await tx.list('reports', { cluster_id: id }, { mediaLinks: true });
       const [tender] = await tx.list('tenders', { cluster_id: id });
-      const bids = tender ? await tx.list('bids', { tender_id: tender.id }) : [];
+      const bids = tender ? await tx.list('bids', { tender_id: tender.id }, { mediaLinks: true }) : [];
       const milestones = tender ? await tx.list('milestones', { tender_id: tender.id }) : [];
       return clusterRecord(cluster, reports, tender, bids, milestones);
     });
@@ -120,7 +149,8 @@ function clusterRecord(cluster, reports, tender, bids, milestones) {
 }
 
 function tenderRecord(tender) {
-  return { ...tender, is_corridor_resurfacing: isCorridorTender(tender), required_kyc_tier: requiredTenderTier(tender) };
+  const { quotation_comparison_json, ...publicTender } = tender;
+  return { ...publicTender, is_corridor_resurfacing: isCorridorTender(tender), required_kyc_tier: requiredTenderTier(tender) };
 }
 
 function grouped(rows, key) {

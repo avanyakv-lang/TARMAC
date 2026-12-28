@@ -89,7 +89,7 @@ function postgresTransaction(client, now) {
       const { rows } = await client.query('SELECT ' + columns + ' FROM ' + table + ' WHERE id = $1', [toRecordId(id)]);
       return presentRow(table, rows[0]);
     },
-    async list(table, criteria = {}) {
+    async list(table, criteria = {}, { mediaLinks = false } = {}) {
       const fields = fieldsFor(table);
       const filters = Object.entries(criteriaFor(table, criteria));
       const conditions = filters.map(([key], index) => key + ' IS NOT DISTINCT FROM $' + (index + 1));
@@ -98,10 +98,18 @@ function postgresTransaction(client, now) {
         ? 'composite_score DESC NULLS LAST, created_at, id'
         : Object.hasOwn(fields, 'created_at') ? 'created_at, id' : 'id';
       const { rows } = await client.query(
-        'SELECT ' + projection(table) + ' FROM ' + table + where + ' ORDER BY ' + order,
+        'SELECT ' + projection(table, mediaLinks) + ' FROM ' + table + where + ' ORDER BY ' + order,
         filters.map(([, value]) => value),
       );
       return rows.map((row) => presentRow(table, row));
+    },
+    async clusterPhotoSummaries() {
+      const { rows } = await client.query(
+        "SELECT cluster_id, COUNT(*)::integer AS photo_count, (array_agg("
+        + mediaSql("image_data_url", "/api/media/reports/") + " ORDER BY created_at DESC, id DESC))[1] AS thumbnail_url"
+        + " FROM reports WHERE cluster_id IS NOT NULL AND image_data_url <> '' GROUP BY cluster_id",
+      );
+      return rows;
     },
     async findUsersByName(name, role) {
       const where = role ? ' AND role = $2' : '';
@@ -160,8 +168,22 @@ function postgresTransaction(client, now) {
   };
 }
 
-function projection(table) {
-  return Object.keys(fieldsFor(table)).join(', ');
+function projection(table, mediaLinks = false) {
+  const urls = mediaLinks && mediaPaths[table];
+  const omitted = mediaLinks && table === 'bids' ? new Set(['quotation_file_data', 'quotation_extracted_text', 'quotation_analysis_json']) : null;
+  return Object.keys(fieldsFor(table)).filter((field) => !omitted?.has(field)).map((field) => urls?.[field]
+    ? mediaSql(field, urls[field], field === 'image_data_url' ? '' : proofSide[field]) + ' AS ' + field
+    : field).join(', ');
+}
+
+const proofSide = { before_image_url: '/before', after_image_url: '/after', day50_citizen_photo: '/warranty' };
+const mediaPaths = {
+  reports: { image_data_url: '/api/media/reports/' },
+  milestones: Object.fromEntries(Object.keys(proofSide).map((field) => [field, '/api/media/milestones/'])),
+};
+
+function mediaSql(field, path, suffix = '') {
+  return "CASE WHEN " + field + " LIKE 'data:%' THEN '" + path + "' || id::text || '" + suffix + "' ELSE " + field + " END";
 }
 
 function sqlValues(table, values) {

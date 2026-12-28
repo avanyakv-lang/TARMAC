@@ -109,7 +109,7 @@ export function ContractorPortal({ session }) {
   const bidding = bidTender ? market.clusters[bidTender.cluster_id]?.ranked_bids ?? noBids : noBids;
 
   async function submitBid(body) {
-    const result = await contractorRequest(session, '/tenders/' + bidTender.id + '/bid', { body });
+    const result = await contractorRequest(session, '/tenders/' + bidTender.id + '/bids', { body, timeout: 38000 });
     const ranked = [...result.bids].sort((a, b) => b.composite_score - a.composite_score || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
     const rank = ranked.findIndex(({ id }) => id === result.bid.id) + 1;
     notify({ title: 'Bid recorded · Rank #' + rank, message: result.bid.composite_score + ' / 100 across ' + ranked.length + (ranked.length === 1 ? ' bid' : ' bids'), tone: 'success' });
@@ -171,7 +171,7 @@ export function ContractorPortal({ session }) {
         <Icon size={16} className="shrink-0" aria-hidden="true" />{label}
       </Link>)}
     </nav>
-    {bidTender && user && <BidModal key={bidTender.id + user.id} tender={bidTender} user={user} bids={bidding} submit={submitBid} close={() => setBidId(null)} />}
+    {bidTender && user && <BidModal key={bidTender.id + user.id} tender={bidTender} user={user} bids={bidding} demoMode={currentProfile?.demo_mode} compact={compact} submit={submitBid} close={() => setBidId(null)} />}
     {proofJob && session && <ProofStudio key={proofJob.tender.id + session.user.id} job={proofJob} session={session} demoMode={currentProfile?.demo_mode} close={() => setProofJob(null)} onSaved={refresh} />}
   </div>;
 }

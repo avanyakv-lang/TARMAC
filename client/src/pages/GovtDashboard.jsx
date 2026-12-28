@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Radio, ShieldCheck } from 'lucide-react';
+import { Camera, Plus, Radio, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/citizenApi.js';
 import { useCivicSocket } from '../lib/civicSocket.js';
 import { GlassCard } from '../components/ui/GlassCard.jsx';
@@ -167,12 +167,15 @@ export function GovtDashboard() {
         <h3 className="pt-1 text-sm font-bold">Active clusters</h3>
         <ul className="max-h-64 space-y-1 overflow-auto">
           {queue.map((item) => <li key={item.id}><button type="button" aria-pressed={item.id === cluster?.id} onClick={() => select(item, true)} className={'flex min-h-10 w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold ' + (item.id === cluster?.id ? 'bg-blue-100 text-blue-900' : 'bg-slate-50 text-slate-700')}>
-            <span>{clusterName(item)}</span><span>{item.sla_escalated ? 'SLA escalated' : item.priority} · {item.upvote_count} upvotes</span>
+            <span>{clusterName(item)}</span><span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>{item.sla_escalated ? 'SLA escalated' : item.priority} · {item.upvote_count} upvotes</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 font-mono tabular-nums dark:bg-slate-800 dark:text-slate-200"><Camera size={12} aria-hidden="true" />{item.photo_count ?? 0} {(item.photo_count ?? 0) === 1 ? 'photo' : 'photos'}</span>
+            </span>
           </button></li>)}
         </ul>
       </GlassCard>
       <div ref={inspector} className="min-w-0 scroll-mt-36 lg:scroll-mt-24">
-        <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
+        <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={clusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>
     {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}
