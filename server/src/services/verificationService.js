@@ -1,3 +1,4 @@
+import { visionJson } from './agnesVision.js';
 import { visualHash } from './deduplicationService.js';
 import '../config/env.js';
 import { haversineMeters } from '../utils/geo.js';
@@ -47,25 +48,17 @@ export function createVerificationService({
 
     if (agnesKey) {
       try {
-        const response = await fetchImpl(agnesBase.replace(/\/+$/, '') + '/chat/completions', {
-          method: 'POST',
-          headers: { Authorization: 'Bearer ' + agnesKey, 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(8000),
-          body: JSON.stringify({
-            model: agnesModel, temperature: 0.1, response_format: { type: 'json_object' },
-            messages: [
-              { role: 'system', content: 'Inspect the actual image for road defects. Return JSON with yolo_detections (normalized xyxy bbox, label, confidence 0–1), spam_filtered (boolean), and defects_remaining (an array of labels). Allowed labels: pothole, alligator_cracking, edge_break, waterlogging. Empty arrays are valid for intact pavement. Flag non-road or unusable images. Never fabricate detections.' },
-              { role: 'user', content: [
-                { type: 'text', text: (mode === 'proof' ? 'Inspect the after photo only.' : 'Inspect this road capture.') + (defectType ? ' The reported defect is ' + defectType + '.' : '') },
-                { type: 'image_url', image_url: { url: target.image_data_url } },
-              ] },
-            ],
-          }),
+        const result = await visionJson({
+          base: agnesBase, key: agnesKey, model: agnesModel, send: fetchImpl, timeout: 8000,
+          messages: [
+            { role: 'system', content: 'Inspect the actual image for road defects. Return JSON with yolo_detections (normalized xyxy bbox, label, confidence 0–1), spam_filtered (boolean), and defects_remaining (an array of labels). Allowed labels: pothole, alligator_cracking, edge_break, waterlogging. Empty arrays are valid for intact pavement. Flag non-road or unusable images. Never fabricate detections.' },
+            { role: 'user', content: [
+              { type: 'text', text: (mode === 'proof' ? 'Inspect the after photo only.' : 'Inspect this road capture.') + (defectType ? ' The reported defect is ' + defectType + '.' : '') },
+              { type: 'image_url', image_url: { url: target.image_data_url } },
+            ] },
+          ],
         });
-        if (response.ok) {
-          const answer = await response.json();
-          return inferenceResult(JSON.parse(answer.choices[0].message.content), 'agnes-vision', target.image.bitmap);
-        }
+        return inferenceResult(result, 'agnes-vision', target.image.bitmap);
       } catch {
         // The local detector remains available and identifies its lower-fidelity engine.
       }

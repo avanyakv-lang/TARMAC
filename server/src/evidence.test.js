@@ -101,3 +101,36 @@ test('non-demo government login, protected photos and CSV access', async () => {
     assert.equal((await fetch(base + '/media/reports/00000000-0000-4000-8000-000000000000', { headers })).status, 404);
   } finally { await api.close(); }
 });
+
+test('Agnes single and paired image requests use the configured model and reject provider failures', async () => {
+  const { createVerificationService } = await import('./services/verificationService.js');
+  const requests = [];
+  const config = { AGNES_API_KEY: 'test', AGNES_MODEL: 'agnes-3.0-flash' };
+  const send = async (url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push({ url, body, headers: options.headers });
+    const result = body.messages.length === 2
+      ? { yolo_detections: [], defects_remaining: ['pothole'], spam_filtered: false }
+      : { same_defect: true };
+    return Response.json({ choices: [{ message: { content: '```json\n' + JSON.stringify(result) + '\n```' } }] });
+  };
+  const fixture = await readFile(new URL('../../client/public/images/citizen-street-camera.jpg', import.meta.url));
+  const image_data_url = 'data:image/jpeg;base64,' + fixture.toString('base64');
+  const input = { image_data_url, camera_locked: true, lat: 12.93, lng: 77.62, captured_at: new Date().toISOString() };
+  const inspect = fetchImpl => createVerificationService({
+    agnesKey: config.AGNES_API_KEY, agnesModel: config.AGNES_MODEL,
+    agnesBase: 'https://apihub.agnes-ai.com/v1', visionUrl: '', fetchImpl,
+  }).verifyCitizen(input, 'pothole');
+  assert.equal((await inspect(send)).verification.verification_source, 'agnes-vision');
+  assert.equal(await compareEvidence(image_data_url, image_data_url, config, send), true);
+  assert.equal(requests.length, 2);
+  for (const [i, { body, headers, url }] of requests.entries()) {
+    assert.equal(url, 'https://apihub.agnes-ai.com/v1/chat/completions');
+    assert.equal(headers.Authorization, 'Bearer test');
+    assert.equal(body.model, config.AGNES_MODEL);
+    assert.equal(body.messages.at(-1).content.filter(item => item.type === 'image_url').length, i + 1);
+  }
+  const denied = async () => new Response('', { status: 401 });
+  assert.equal((await inspect(denied)).verification.verification_source, 'local-cv-heuristic');
+  assert.equal(await compareEvidence(image_data_url, image_data_url, config, denied), null);
+});

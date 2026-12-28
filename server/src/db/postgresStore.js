@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
@@ -9,13 +12,20 @@ const { Pool } = pg;
 const lockNamespace = 1413567053;
 const elevationLocks = { ground: 10, flyover: 11, underpass: 12 };
 
-export function postgresPoolOptions(databaseUrl) {
+export function postgresPoolOptions(databaseUrl, caFile = process.env.SUPABASE_DB_CA) {
   if (!databaseUrl?.trim()) throw Object.assign(new Error('DATABASE_URL is required for PostgreSQL storage'), { code: 'DATABASE_URL_REQUIRED' });
   const url = new URL(databaseUrl);
   const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname);
   const sslmode = url.searchParams.get('sslmode');
   const options = { connectionString: databaseUrl, max: 5, idleTimeoutMillis: 10000, connectionTimeoutMillis: 8000 };
 
+  if (caFile && (url.hostname.endsWith('.supabase.com') || url.hostname.endsWith('.supabase.co'))) {
+    const ca = readFileSync(resolve(fileURLToPath(new URL('../../', import.meta.url)), caFile), 'utf8');
+    for (const key of [...url.searchParams.keys()]) {
+      if (key.startsWith('ssl')) url.searchParams.delete(key);
+    }
+    return { ...options, connectionString: url.href, ssl: { ca, rejectUnauthorized: true } };
+  }
   // Let explicit certificate verification or client certificates keep pg's native behavior.
   if (['verify-ca', 'verify-full'].includes(sslmode)
     || ['sslrootcert', 'sslcert', 'sslkey'].some((parameter) => url.searchParams.has(parameter))) return options;
