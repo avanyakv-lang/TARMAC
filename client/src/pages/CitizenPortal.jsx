@@ -1,3 +1,4 @@
+import { isAndroidApp } from '../utils/platform.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, Camera, CircleCheck, ClipboardList, CloudOff, House, Radio, ShieldCheck, Smartphone } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -34,7 +35,7 @@ function remember(key, value) {
 
 export function CitizenPortal({ session }) {
   const [language, setLanguage] = useState(() => readPreference('language', 'en') === 'kn' ? 'kn' : 'en');
-  const [compact, setCompact] = useState(() => readPreference('view', 'wide') === 'mobile');
+  const [compact, setCompact] = useState(() => !isAndroidApp && readPreference('view', 'wide') === 'mobile');
   const [camera, setCamera] = useState(null);
   const [auditResults, setAuditResults] = useState({});
 
@@ -161,9 +162,9 @@ export function CitizenPortal({ session }) {
               ))}
             </div>
             <AccountChip session={session} />
-            <button type="button" onClick={toggleView} className="frosted-chrome hidden min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-ink lg:inline-flex">
+            {!isAndroidApp && <button type="button" onClick={toggleView} className="frosted-chrome hidden min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-ink lg:inline-flex">
               <Smartphone size={15} aria-hidden="true" />{compact ? t.wideView : t.mobileView}
-            </button>
+            </button>}
           </div>
         </header>
 
@@ -322,7 +323,7 @@ function useOfflineReports(session, t, notify, refresh) {
 }
 
 function warmOfflineShell() {
-  if (!import.meta.env.PROD || !navigator.serviceWorker) return;
+  if (isAndroidApp || !import.meta.env.PROD || !navigator.serviceWorker) return;
   let active = true;
   navigator.serviceWorker.register('/citizen-sw.js', { scope: '/citizen' })
     .then(() => navigator.serviceWorker.ready)

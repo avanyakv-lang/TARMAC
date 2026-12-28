@@ -1,3 +1,5 @@
+import { apiUrl, resolveMediaLinks } from '../utils/platform.js';
+
 export class ApiError extends Error {
   constructor(status, message, details) {
     super(message);
@@ -16,7 +18,7 @@ export async function api(path, { body, token, signal, method, timeout = 12000 }
   const limit = setTimeout(cancel, timeout);
   const multipart = body instanceof FormData;
   try {
-    const response = await fetch('/api' + path, {
+    const response = await fetch(apiUrl(path), {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
         ...((body === undefined || multipart) ? {} : { 'Content-Type': 'application/json' }),
@@ -26,8 +28,11 @@ export async function api(path, { body, token, signal, method, timeout = 12000 }
       signal: controller.signal,
       cache: 'no-store',
     });
+    if (controller.signal.aborted) throw new DOMException('Request cancelled', 'AbortError');
     if (response.status === 204) return null;
-    const result = await response.json().catch(() => null);
+    const result = await response.text().then((raw) => {
+      try { return JSON.parse(raw, resolveMediaLinks); } catch { return null; }
+    });
     if (!response.ok || result === null) throw new ApiError(response.ok ? 502 : response.status, result?.error || 'API request failed', result?.details);
     return result;
   } finally {

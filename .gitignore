@@ -9,3 +9,13 @@ node_modules/
 client/dist/
 /server/var/
 .vercel/
+!client/.env.android.example
+*.jks
+*.keystore
+key.properties
+client/android/local.properties
+client/android/.gradle/
+client/android/.kotlin/
+client/android/app/build/
+*.apk
+*.aab

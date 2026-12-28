@@ -1,0 +1,95 @@
+/* Use the same glass surfaces and ink tokens as the desktop portals. */
+.android-app {
+  --phone-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --phone-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --phone-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  --phone-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --phone-muted: #536176;
+  --phone-hairline: rgb(15 23 42 / 0.09);
+  --phone-blue: #005fe8;
+}
+
+.dark.android-app {
+  --phone-muted: #b5c4da;
+  --phone-hairline: rgb(255 255 255 / 0.1);
+  --phone-blue: #86bdff;
+}
+
+.android-app body {
+  padding-inline: var(--phone-left) var(--phone-right);
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.android-app #root { padding-top: var(--phone-top); }
+.android-app #root > div { min-height: calc(100dvh - var(--phone-top)); }
+.android-app .contractor-frame .contractor-dock { max-width: 410px; }
+.android-app #main { overflow-wrap: anywhere; }
+.android-app #main :is(.glass-panel, .contractor-frame) { min-width: 0; }
+.android-app :is(.citizen-page, .contractor-frame) h1 { font-size: clamp(2rem, 8.2vw, 3.1rem); }
+.android-app #root > div > header { top: calc(.5rem + var(--phone-top)); }
+.android-app #main { padding-top: 1.3rem; padding-bottom: calc(2rem + var(--phone-bottom)); }
+.android-app #main:has(#account-title) { padding-block: 1.5rem calc(2rem + var(--phone-bottom)); }
+.android-app :is(input, select, textarea) { font-size: max(16px, 1em); }
+.android-app .citizen-page { padding-bottom: 5rem; }
+.android-app .contractor-frame[data-preview] { max-width: 660px; border: 0; border-radius: 0; padding: 0 0 5rem; background: transparent; }
+.android-app .contractor-dock { display: flex; }
+.android-app :is(.citizen-page, .contractor-frame) [id] { scroll-margin-top: calc(9.5rem + var(--phone-top)); }
+.android-app dialog[open] {
+  max-height: calc(100vh - var(--phone-top) - var(--phone-bottom) - 1.25rem);
+  max-height: calc(100dvh - var(--phone-top) - var(--phone-bottom) - 1.25rem);
+  max-width: calc(100% - var(--phone-left) - var(--phone-right) - 1rem);
+  margin: auto;
+  top: var(--phone-top);
+  bottom: var(--phone-bottom);
+  left: var(--phone-left);
+  right: var(--phone-right);
+  overscroll-behavior: contain;
+}
+.android-app [aria-label="Notifications"] { top: calc(.75rem + var(--phone-top)); }
+.android-app .citizen-dock a { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.android-app .citizen-dock {
+  bottom: calc(.75rem + var(--phone-bottom));  width: calc(100% - var(--phone-left) - var(--phone-right) - 1.5rem);
+  left: calc(50% + (var(--phone-left) - var(--phone-right)) / 2);
+}
+.android-app #main input, .android-app #main textarea { scroll-margin-block: 10rem 6rem; }
+
+.phone-home { max-width: 580px; margin-inline: auto; }
+.phone-home h1, .phone-home h2 { font-weight: 800; letter-spacing: -.045em; }
+.phone-home h2 { font-size: 1.2rem; line-height: 1.25; margin: 1.55rem 0 .85rem; }
+.phone-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.phone-heading h1 { font-size: clamp(1.8rem, 7.5vw, 2.35rem); line-height: 1.15; }
+.phone-heading span, .desktop-note { display: flex; align-items: center; gap: .3rem; color: var(--phone-muted); font-size: .75rem; font-weight: 600; }
+.phone-heading svg { color: var(--phone-blue); }
+.phone-aerial { isolation: isolate; position: relative; display: flex; align-items: flex-end; aspect-ratio: 1.74; min-height: 10rem; padding: .8rem; background: #233550; color: white; border-radius: 26px; overflow: hidden; }
+.phone-aerial img { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; object-position: center 55%; z-index: -2; }
+.phone-aerial::after { position: absolute; content: ""; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 32%, rgb(4 11 28 / .6)); }
+.phone-aerial dl, .phone-aerial p { padding: .85rem .3rem; width: 100%; text-align: center; border-radius: 19px; background: rgb(17 28 45 / .68); border: 1px solid rgb(255 255 255 / .24); backdrop-filter: blur(18px); }
+.phone-aerial dl { display: grid; grid-template-columns: repeat(3, 1fr); }
+.phone-aerial dl > div { display: flex; flex-direction: column-reverse; justify-content: end; gap: .25rem; }
+.phone-aerial dl > div + div { border-left: 1px solid rgb(255 255 255 / .25); }
+.phone-aerial dt { font-size: clamp(.6rem, 2.7vw, .78rem); font-weight: 600; color: #f1f5ff; }
+.phone-aerial dd { font-size: 1.5rem; line-height: 1.1; letter-spacing: -.03em; font-weight: 750; font-variant-numeric: tabular-nums; }
+.phone-portal, .phone-streets a { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: .8rem; align-items: center; padding: 1rem; }
+.phone-portal { background: #fff; border-radius: 24px; border: 1px solid var(--phone-hairline); box-shadow: 0 4px 20px rgb(15 23 42 / .045); }
+.dark .phone-portal { background: rgb(17 24 39 / .9); }
+.phone-portal + .phone-portal { margin-top: .75rem; }
+.phone-portal:active, .phone-streets a:active { transform: scale(.985); }
+.phone-portal strong, .phone-streets strong { display: block; font-weight: 750; overflow-wrap: anywhere; letter-spacing: -.025em; }
+.phone-portal strong { font-size: 1.08rem; }
+.phone-home small { display: block; margin-top: .15rem; color: var(--phone-muted); font-size: .77rem; line-height: 1.55; overflow-wrap: anywhere; }
+.portal-icon, .portal-chevron { display: grid; place-items: center; }
+.portal-icon { width: 48px; height: 48px; border-radius: 17px; color: #fff; background: linear-gradient(140deg, #3182ff, #0053d7); }
+.contractor .portal-icon { background: linear-gradient(140deg,#16b993,#04795d); }
+.portal-chevron { color: var(--phone-muted); }
+.phone-streets a { padding: .85rem 1rem; font-size: .875rem; }
+.phone-streets a + a { border-top: 1px solid var(--phone-hairline); }
+.phone-streets img { width: 52px; height: 50px; border-radius: 14px; object-fit: cover; }
+.desktop-note { margin: 1.5rem auto 0; justify-content: center; font-size: .72rem; text-align: center; }
+.desktop-note svg { flex-shrink: 0; }
+.phone-retry { min-height: 44px; font-weight: bold; font-size: .85rem; color: var(--phone-blue); }
+@media (max-width: 359px) {
+  .phone-portal { gap: .6rem; padding: .8rem; }
+  .portal-icon { width: 40px; height: 42px; border-radius: 13px; }
+  .android-app .citizen-dock a { font-size: .68rem; gap: .25rem; padding-inline: .25rem; }
+  .android-app #root > div > header [role=status] { font-size: 10px; }
+}

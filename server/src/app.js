@@ -75,7 +75,11 @@ export async function createApiServer({
 
     app.locals.store = database;
     app.disable('x-powered-by');
-    app.use(cors({ origin: origins }));
+    app.use(cors({
+      origin: [...new Set([...origins, 'https://localhost'])],
+      methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Authorization', 'Content-Type'],
+    }));
     app.use(express.json({ limit: '9mb' }));
     if (serverless) {
       // Follow the same SLA rules during active reads without a background timer.

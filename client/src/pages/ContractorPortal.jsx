@@ -1,3 +1,4 @@
+import { isAndroidApp } from '../utils/platform.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BriefcaseBusiness, ClipboardList, House, LockKeyhole, Smartphone } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -34,6 +35,7 @@ const dock = [
 export function ContractorPortal({ session }) {
   const { hash } = useLocation();
   const [compact, setCompact] = useState(() => {
+    if (isAndroidApp) return false;
     try { return localStorage.getItem('tarmac.contractor.view') === 'mobile'; } catch { return false; }
   });
 
@@ -129,7 +131,7 @@ export function ContractorPortal({ session }) {
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
         <AccountChip session={session} />
-        <GlowButton className="hidden sm:inline-flex" variant="secondary" aria-pressed={compact} onClick={toggleView}><Smartphone size={16} aria-hidden="true" />{compact ? 'Desktop View' : 'Mobile View'}</GlowButton>
+        {!isAndroidApp && <GlowButton className="hidden sm:inline-flex" variant="secondary" aria-pressed={compact} onClick={toggleView}><Smartphone size={16} aria-hidden="true" />{compact ? 'Desktop View' : 'Mobile View'}</GlowButton>}
       </div>
       {session.user.demo && <div className="frosted-chrome flex flex-wrap gap-1 rounded-3xl p-1.5" role="group" aria-label="Demo contractor">
         {contractorProfiles.map(({ email, name }) => <GlowButton key={email} variant={session?.user.email === email ? 'primary' : 'secondary'} disabled={!!switching}

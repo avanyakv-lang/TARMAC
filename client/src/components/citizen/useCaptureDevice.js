@@ -1,3 +1,4 @@
+import { isAndroidApp } from '../../utils/platform.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const initial = { stream: null, camera: 'idle', gps: null, gpsError: false, bearing: null, gyro: false };
@@ -34,7 +35,7 @@ export function useCaptureDevice() {
       return;
     }
     update({ camera: 'pending', stream: null });
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } })
+    return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } })
       .then((stream) => {
         if (active.camera !== attempt) {
           stream.getTracks().forEach((track) => track.stop());
@@ -86,16 +87,22 @@ export function useCaptureDevice() {
       window.removeEventListener('devicemotion', onMotion);
     };
 
-    startCamera();
-    if (navigator.geolocation) {
-      active.watch = navigator.geolocation.watchPosition(({ coords }) => {
-        if (active.session === session) {
-          update({ gps: { lat: coords.latitude, lng: coords.longitude, accuracy_m: coords.accuracy }, gpsError: false });
-        }
-      }, () => {
-        if (active.session === session) update({ gpsError: true, gps: null });
-      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 8000 });
-    } else update({ gpsError: true });
+    // The Android permission launcher can only handle one system prompt at a time.
+    const cameraRequest = startCamera();
+    function trackLocation() {
+      if (active.session !== session) return;
+      if (navigator.geolocation) {
+        active.watch = navigator.geolocation.watchPosition(({ coords }) => {
+          if (active.session === session) {
+            update({ gps: { lat: coords.latitude, lng: coords.longitude, accuracy_m: coords.accuracy }, gpsError: false });
+          }
+        }, () => {
+          if (active.session === session) update({ gpsError: true, gps: null });
+        }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 8000 });
+      } else update({ gpsError: true });
+    }
+    if (isAndroidApp) Promise.resolve(cameraRequest).then(trackLocation);
+    else trackLocation();
   }, [release, startCamera, update]);
 
   const suspendCamera = useCallback(() => {

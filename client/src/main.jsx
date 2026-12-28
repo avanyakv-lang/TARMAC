@@ -9,6 +9,10 @@ import { ThemeProvider } from './context/ThemeContext.jsx';
 import { App } from './App.jsx';
 import { ToastProvider } from './components/ui/ToastProvider.jsx';
 
+import { isAndroidApp } from './utils/platform.js';
+
+if (isAndroidApp) document.documentElement.classList.add('android-app');
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
