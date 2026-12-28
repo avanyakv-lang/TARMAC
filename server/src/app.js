@@ -112,10 +112,7 @@ export async function createApiServer({
       provider_details: { payment_connection: escrow.outcome(), supplemental_wards_loaded: additionalWards.length, storage_mode: database.mode },
     }));
     app.use('/api', authRoutes({ store: database, auth }));
-<<<<<<< HEAD
-=======
     app.use('/api', officialBaselineRoutes({ store: database, auth }));
->>>>>>> 289c6a2 (Feature: Region complaints, media storage, and Sahaaya baseline)
     app.use('/api', reportRoutes({ store: database, auth, storage, geocoder, broadcast, demoMode, clock }));
     app.use('/api', regionRoutes(database, geocoder, auth));
     app.use('/api', readRoutes({ store: database, auth, broadcast, demoMode, serverless }));

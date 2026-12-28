@@ -62,8 +62,6 @@ The importer updates rows with matching codes, keeps their IDs, and repairs poly
 For production Government sign-in, set `GOVT_ACCOUNT_NAME` and `GOVT_ACCOUNT_PASSWORD` in the provisioning command's local environment and run `node server/scripts/provisionGovernment.js` against the target database. The password is stored as a hash. Officials sign in on `/govt`. Citizen and Contractor public registration cannot create Government accounts.
 
 Android users need an updated APK after the web API is deployed. Build and sync with `npm --prefix client run build:android`.
-<<<<<<< HEAD
-=======
 
 
 ## Official Sahaaya historical baseline (government only)
@@ -105,4 +103,3 @@ Shared filters: zone, ward, sub_category, status, mode, date_from, date_to. Date
 Tests: node scripts/verifyOfficialBaseline.mjs. Integration checks use dev-only @electric-sql/pglite, @electric-sql/pglite-postgis and @electric-sql/pglite-socket; install these outside production dependencies, or set TARMAC_PGLITE_MODULE_ROOT to a directory containing them. The script uses an isolated in-memory PostGIS database and tests real SQL, repeat imports, privacy/date cleaning, all endpoint role guards, and the actual VERCEL=1 adapter with demo/seeding off. It never writes the configured Neon database. Run npm --prefix client run build; on this Windows sandbox the esbuild config loader cannot traverse a protected parent, so use npm --prefix client run build -- --configLoader native. This only changes build invocation, not the deployment config.
 
 The government route is excluded by the existing Android build condition. No Capacitor, Citizen, Contractor or Android source changes are required, and the APK does not need rebuilding for this government-web-only feature. Existing unrelated working-tree changes must be reviewed separately before committing; never git add the entire working tree automatically.
->>>>>>> 289c6a2 (Feature: Region complaints, media storage, and Sahaaya baseline)
