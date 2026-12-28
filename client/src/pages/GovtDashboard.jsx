@@ -19,9 +19,9 @@ function loadWards(layer) {
   return wardRequests.get(layer);
 }
 
-export function GovtDashboard({ session: initialSession }) {
+export function GovtDashboard() {
   const [view, setView] = useState('live');
-  const [session, setSession] = useState(initialSession ?? null);
+  const [session, setSession] = useState(null);
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [region, setRegion] = useState('');

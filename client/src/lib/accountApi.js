@@ -36,10 +36,7 @@ export function saveAccount(session) {
 }
 
 export function clearAccount(token) {
-  if (!token || current?.token === token) {
-    try { sessionStorage.removeItem('tarmac.govt.session'); } catch { /* Ignore storage errors. */ }
-    saveAccount(null);
-  }
+  if (current?.token === token) saveAccount(null);
 }
 
 export function isCurrentAccount(token) {

@@ -3,17 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#09090b" />
-    <style>html.dark { color-scheme: dark; background: #09090b; }</style>
+    <meta name="theme-color" content="#F5F5F7" />
+    <style>html.dark { color-scheme: dark; background: #090D16; }</style>
     <script>
       try {
-        if (localStorage.getItem('tarmac-theme') !== 'light') {
+        if (localStorage.getItem('tarmac-theme') === 'dark') {
           document.documentElement.classList.add('dark');
-          document.querySelector('meta[name="theme-color"]').content = '#09090b';
+          document.querySelector('meta[name="theme-color"]').content = '#090D16';
         }
-      } catch {
-        document.documentElement.classList.add('dark');
-      }
+      } catch {}
     </script>
     <meta name="description" content="TARMAC Civic, Bengaluru’s road engineering workspace." />
     <link rel="manifest" href="/manifest.json" />
@@ -21,7 +19,7 @@
     <link rel="apple-touch-icon" href="/icons/tarmac-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@500..800&family=JetBrains+Mono:wght@400..700&family=Plus+Jakarta+Sans:wght@400..800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500..600&family=Plus+Jakarta+Sans:wght@400..800&display=swap" rel="stylesheet" />
     <title>TARMAC Civic</title>
   </head>
   <body>
