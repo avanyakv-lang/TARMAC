@@ -131,10 +131,65 @@ test('Agnes single and paired image requests use the configured model and reject
     assert.equal(body.model, config.AGNES_MODEL);
     assert.equal(body.messages.at(-1).content.filter(item => item.type === 'image_url').length, i + 1);
   }
-  const denied = async () => new Response('', { status: 401 });
+  let denials = 0;
+  const denied = async () => { denials++; return new Response('', { status: 401 }); };
   await assert.rejects(inspect(denied, true), { status: 503 });
+  assert.equal(denials, 1);
   const malformed = async () => Response.json({ choices: [{ message: { content: 'invalid JSON' } }] });
-  await assert.rejects(inspect(malformed, true), { status: 503 });
+  let tries = 0;
+  await assert.rejects(inspect(() => { tries++; return malformed(); }, true), { status: 503 });
+  assert.equal(tries, 2);
+  tries = 0;
+  const recovered = await inspect((...args) => ++tries === 1 ? malformed() : send(...args), true);
+  assert.equal(tries, 2);
+  assert.equal(recovered.verification.verification_source, 'agnes-vision');
+  assert.deepEqual(recovered.verification.defects_remaining, ['pothole']);
   assert.equal((await inspect(denied)).verification.verification_source, 'local-cv-heuristic');
   assert.equal(await compareEvidence(image_data_url, image_data_url, config, denied), null);
+});
+
+test('Agnes sees identical requests across workflow stages and keeps the original evidence', async () => {
+  const { createVerificationService } = await import('./services/verificationService.js');
+  const { createHash } = await import('node:crypto');
+  const requests = [];
+  const service = createVerificationService({
+    agnesKey: 'test', visionUrl: '', requireAgnes: true,
+    fetchImpl: async (_, options) => {
+      requests.push(options.body);
+      const result = { spam_filtered: false, defects_remaining: ['pothole'],
+        yolo_detections: [{ label: 'pothole', confidence: 0.9, bbox: [0,0,384,288] }] };
+      return Response.json({ choices: [{ message: { content: JSON.stringify(result) } }] });
+    },
+  });
+  const site = { center_lat: 12.93, center_lng: 77.62 };
+  const fixture = async name => readFile(new URL('../../client/public/images/citizen-' + name + '-camera.jpg', import.meta.url));
+  const capture = (bytes, age) => ({ image_data_url: 'data:image/jpeg;base64,' + bytes.toString('base64'),
+    camera_locked: true, lat: 12.93, lng: 77.62, captured_at: new Date(Date.now() - age).toISOString() });
+  const original = await fixture('warranty');
+  const input = capture(original,1000);
+  const citizen = await service.verifyCitizen(input,'waterlogging');
+  const proof = await service.verifyProof(capture(await fixture('street'),3000),input,site);
+  const warranty = await service.verifyWarranty(input,site);
+  assert.equal(requests.length,3);
+  assert.equal(new Set(requests).size,1);
+  const url = JSON.parse(requests[0]).messages[1].content.at(-1).image_url.url;
+  const image = jpeg.decode(Buffer.from(url.split(',')[1], 'base64'));
+  assert.deepEqual([image.width,image.height],[768,576]);
+  for (const saved of [citizen.capture, proof.after, warranty.capture]) {
+    assert.ok(saved.image_data_url === input.image_data_url);
+    assert.equal(saved.hash,createHash('sha256').update(original).digest('hex'));
+  }
+  assert.deepEqual(warranty.verification.yolo_detections[0].bbox,[0,0,0.5,0.5]);
+});
+
+test('Agnes inspection copies preserve aspect ratio, skip enlargement and flatten transparency', async () => {
+  const { inspectionImage } = await import('./services/roadInspection.js');
+  for (const [width,height,w,h] of [[800,1600,384,768],[80,32,80,32]]) {
+    const bitmap = { width,height,data:Buffer.alloc(width*height*4) };
+    const copy = inspectionImage(bitmap);
+    assert.deepEqual([copy.width,copy.height],[w,h]);
+    const decoded = jpeg.decode(Buffer.from(copy.url.split(',')[1],'base64'));
+    assert.ok(decoded.data[0] > 250);
+    assert.equal(bitmap.data[0],0);
+  }
 });
