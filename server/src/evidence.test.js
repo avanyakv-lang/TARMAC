@@ -117,7 +117,8 @@ test('Agnes single and paired image requests use the configured model and reject
   const fixture = await readFile(new URL('../../client/public/images/citizen-street-camera.jpg', import.meta.url));
   const image_data_url = 'data:image/jpeg;base64,' + fixture.toString('base64');
   const input = { image_data_url, camera_locked: true, lat: 12.93, lng: 77.62, captured_at: new Date().toISOString() };
-  const inspect = fetchImpl => createVerificationService({
+  const inspect = (fetchImpl, requireAgnes = false) => createVerificationService({
+    requireAgnes,
     agnesKey: config.AGNES_API_KEY, agnesModel: config.AGNES_MODEL,
     agnesBase: 'https://apihub.agnes-ai.com/v1', visionUrl: '', fetchImpl,
   }).verifyCitizen(input, 'pothole');
@@ -131,6 +132,9 @@ test('Agnes single and paired image requests use the configured model and reject
     assert.equal(body.messages.at(-1).content.filter(item => item.type === 'image_url').length, i + 1);
   }
   const denied = async () => new Response('', { status: 401 });
+  await assert.rejects(inspect(denied, true), { status: 503 });
+  const malformed = async () => Response.json({ choices: [{ message: { content: 'invalid JSON' } }] });
+  await assert.rejects(inspect(malformed, true), { status: 503 });
   assert.equal((await inspect(denied)).verification.verification_source, 'local-cv-heuristic');
   assert.equal(await compareEvidence(image_data_url, image_data_url, config, denied), null);
 });

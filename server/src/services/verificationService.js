@@ -20,6 +20,8 @@ export function createVerificationService({
   agnesKey = process.env.AGNES_API_KEY?.trim(),
   agnesBase = process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1',
   agnesModel = process.env.AGNES_MODEL || 'agnes-2.5-flash',
+  requireAgnes = false,
+  agnesTimeout = 8000,
   fetchImpl = globalThis.fetch,
   clock = () => new Date(),
 } = {}) {
@@ -49,20 +51,26 @@ export function createVerificationService({
     if (agnesKey) {
       try {
         const result = await visionJson({
-          base: agnesBase, key: agnesKey, model: agnesModel, send: fetchImpl, timeout: 8000,
+          base: agnesBase, key: agnesKey, model: agnesModel, send: fetchImpl, timeout: agnesTimeout,
           messages: [
             { role: 'system', content: 'Inspect the actual image for road defects. Return JSON with yolo_detections (normalized xyxy bbox, label, confidence 0–1), spam_filtered (boolean), and defects_remaining (an array of labels). Allowed labels: pothole, alligator_cracking, edge_break, waterlogging. Empty arrays are valid for intact pavement. Flag non-road or unusable images. Never fabricate detections.' },
             { role: 'user', content: [
+              { type: 'text', text: 'Reply with a single valid JSON object only. No explanation or markdown. Use exactly these keys: "yolo_detections", "spam_filtered", "defects_remaining". Each detection needs numeric bbox coordinates, label and confidence.' },
               { type: 'text', text: (mode === 'proof' ? 'Inspect the after photo only.' : 'Inspect this road capture.') + (defectType ? ' The reported defect is ' + defectType + '.' : '') },
               { type: 'image_url', image_url: { url: target.image_data_url } },
             ] },
           ],
         });
         return inferenceResult(result, 'agnes-vision', target.image.bitmap);
-      } catch {
+      } catch (error) {
+        if (requireAgnes) {
+          const reason = /^Agnes HTTP \d{3}$/.test(error.message) ? error.message : error.name;
+          throw new HttpError(503, 'Live Agnes verification failed', { reason });
+        }
         // The local detector remains available and identifies its lower-fidelity engine.
       }
     }
+    if (requireAgnes) throw new HttpError(503, 'Live Agnes verification requires a key');
     return { ...detectSurfaceAnomalies(target.image.bitmap, defectType), verification_source: 'local-cv-heuristic' };
   }
 

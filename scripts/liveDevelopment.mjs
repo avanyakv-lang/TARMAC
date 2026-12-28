@@ -33,7 +33,8 @@ try {
   await seedStore(store);
   api = await createApiServer({
     store, storage, demoMode: true, seedDemoData: false, jwtSecret: randomBytes(48).toString('hex'),
-    escrowOptions: { keyId: '', keySecret: '' }, visionOptions: { visionUrl: '' }, slaPollMs: 3600000,
+    escrowOptions: { keyId: '', keySecret: '' }, slaPollMs: 3600000,
+    visionOptions: { visionUrl: '', requireAgnes: true, agnesTimeout: 30000 },
     agnesOptions: { fetchImpl: (url, opts) => {
       if (url instanceof URL && url.hostname === 'api.open-meteo.com') throw Error('Skip external weather');
       return fetch(url, opts);
@@ -50,6 +51,7 @@ try {
     const value = res.headers.get('content-type')?.includes('application/json') ? await res.json() : await res.text();
     if (!expected.includes(res.status)) {
       const details = value.details ?? {};
+      if (details.reason) console.log('Provider error',details.reason);
       console.log('Unexpected response', path, res.status, details.verification_source, details.defects_remaining, details.spam_filtered, details.bg_match_confidence);
       throw Error('Unexpected API status');
     }
@@ -98,7 +100,9 @@ try {
     assert.ok(award.milestones.every(m=>!m.payment_mode || m.payment_mode==='simulated'));
     console.log('PASS tender, bid, award, simulated mobilization');
   }
-  if (['open','awarded'].includes(tender.status)) {
+  const savedProof = tender.milestones.find(m => m.stage === 'completion_50');
+  if (['open','awarded'].includes(tender.status) ||
+      (tender.status === 'proof_submitted' && savedProof?.proof_verification?.verification_source !== 'agnes-vision')) {
     const proof = await request(path+'/submit-proof',contractor,{before:capture(before,20),after:capture(after,2)});
     assert.equal(proof.verification.verification_source,'agnes-vision');
     console.log('PASS proof',proof.verification.bg_match_confidence);
@@ -108,18 +112,34 @@ try {
     assert.equal(completion.tender.status,'warranty_hold');
     console.log('PASS completion approval');
   }
-  if (tender.status !== 'completed') {
+  const priorWarranty = tender.milestones.find(m => m.stage === 'warranty_20');
+  if (tender.status !== 'completed' && !priorWarranty?.day50_citizen_photo) {
     await request('/demo/time-warp',govt,{action:'jump_day_50',tenderId:tender.id});
     const final = await request(path+'/warranty-checkin',citizen,{capture:capture(warranty)});
     console.log('Warranty',final.verification?.verification_source,final.tender.status);
-    assert.equal(final.tender.status,'completed');
+    assert.equal(final.verification.verification_source,'agnes-vision');
+    assert.equal(final.tender.status,final.verification.defects_remaining.length ? 'warranty_hold' : 'completed');
   }
   snapshot = await audit();
-  assert.equal(snapshot.cluster.status,'closed');
   const {milestones,approval_history} = snapshot.tenders[0];
+  const warrantyStage = milestones.find(m => m.stage === 'warranty_20');
+  const defects = warrantyStage.proof_verification.defects_remaining;
+  const held = defects.length > 0;
+  assert.equal(snapshot.cluster.status,held ? 'warranty_hold' : 'closed');
+  assert.equal(snapshot.tenders[0].status,held ? 'warranty_hold' : 'completed');
+  assert.equal(warrantyStage.day50_verified,!held);
   assert.deepEqual(approval_history.map(e=>e.action),['approveTender','awardTender','approveCompletion']);
   assert.equal(milestones.length,3);
-  assert.ok(milestones.every(m=>m.status==='released' && m.payment_mode==='simulated'));
+  for (const stage of milestones) {
+    if (held && stage.stage === 'warranty_20') {
+      assert.equal(stage.status,'locked');
+      assert.ok(!stage.authorized_at && !stage.released_at && !stage.razorpay_payout_id);
+    } else {
+      assert.equal(stage.status,'released');
+      assert.equal(stage.payment_mode,'simulated');
+    }
+  }
+  console.log('Verified warranty outcome',snapshot.cluster.status,defects);
   const photos = {before_image_url:before,after_image_url:after,day50_citizen_photo:warranty};
   let count=0;
   for(const m of milestones){
@@ -135,7 +155,7 @@ try {
   assert.ok((await request('/export/reports?format=csv',govt)).includes(id));
   assert.ok((await request('/export/reports?format=json',govt)).some(r=>r.id===id));
   assert.equal((await request('/export/audit/'+clusterId,govt)).cluster.id,clusterId);
-  console.log('PASS closed, all evidence bytes, simulated payments, approval history, access controls and exports',clusterId);
+  console.log('PASS evidence bytes, simulated payment state, approval history, access controls and exports',clusterId);
 } catch(error) {
   console.error('Stopped',error.name,error.code, error.stack?.split('\n').filter(line=>line.includes('liveDevelopment.mjs')).at(-1));
   process.exitCode=1;
