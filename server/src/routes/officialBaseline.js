@@ -14,9 +14,12 @@ export function validateArchiveQuery(query, records = false) {
     ...(records ? ["search", "page", "page_size"] : []),
   ];
   const out = {};
-  for (const [key, value] of Object.entries(query)) {
+  // Vercel may provide routing metadata in its pre-parsed query object.
+  // Only application filters belong to validation or database queries.
+  for (const key of allowed) {
+    if (!Object.hasOwn(query, key)) continue;
+    const value = query[key];
     if (
-      !allowed.includes(key) ||
       typeof value !== "string" ||
       value.length > 200 ||
       /[\x00-\x1f\x7f]/.test(value)
@@ -56,10 +59,21 @@ export function officialBaselineRoutes({ store, auth }) {
   ])
     router.get("/govt/official-baseline" + path, async (req, res) => {
       const filters = validateArchiveQuery(req.query, view === "records");
-      const result = store.officialArchive
-        ? await store.officialArchive(view, filters)
-        : emptyArchive(view, filters);
-      res.set("Cache-Control", "private, no-store").json(result);
+      res.set("Cache-Control", "private, no-store");
+      try {
+        const result = store.officialArchive
+          ? await store.officialArchive(view, filters)
+          : emptyArchive(view, filters);
+        res.json(result);
+      } catch (error) {
+        // SQL messages/details can contain submitted values or credentials.
+        // Keep the SQLSTATE for diagnosis, with a fixed safe message.
+        const code = /^[0-9A-Z]{5}$/.test(error?.code ?? "")
+          ? error.code
+          : "UNKNOWN";
+        console.error("Official baseline query failed", { view, code });
+        res.status(500).json({ error: "Official baseline query failed." });
+      }
     });
   return router;
 }

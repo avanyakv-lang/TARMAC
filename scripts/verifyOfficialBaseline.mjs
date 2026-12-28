@@ -57,6 +57,18 @@ assert.equal(
 assert.equal(regionMatcher([{ id: 3, name: "Ward B" }])("ward-b"), 3);
 assert.throws(() => validateArchiveQuery({ page_size: "51" }, true));
 assert.throws(() => validateArchiveQuery({ date_from: "2025-02-30" }));
+assert.deepEqual(
+  validateArchiveQuery({ path: "govt/official-baseline", route: ["internal"],
+    __tarmac_path: ["govt", "official-baseline"], zone: "", ward: "  " }),
+  {},
+);
+assert.deepEqual(validateArchiveQuery({ page: "", page_size: "" }, true),
+  { page: 1, page_size: 20 });
+for (const query of [{ zone: ["East"] }, { ward: {} }, { zone: "bad\nvalue" },
+  { date_from: "2025-01-02", date_to: "2025-01-01" }])
+  assert.throws(() => validateArchiveQuery(query), { status: 400 });
+for (const page of ["0", "-1", "1.5", "1000001", "NaN"])
+  assert.throws(() => validateArchiveQuery({ page }, true), { status: 400 });
 const dir = await mkdtemp(join(tmpdir(), "tarmac-archive-test-"));
 let db, api, server;
 try {
@@ -285,6 +297,36 @@ try {
         headers: { Authorization: "Bearer " + token },
       });
       assert.equal(out.status, role === "govt" ? 200 : 403);
+      if (role === "govt") {
+        const headers = { Authorization: "Bearer " + token };
+        const url = base + "/api/govt/official-baseline" + route;
+        const expected = await out.json();
+        for (const query of ["?path=govt/official-baseline&route=internal&__tarmac_path=govt/official-baseline",
+          "?zone=&ward=", "?path=internal&zone=&ward="]) {
+          const response = await fetch(url + query, { headers });
+          assert.equal(response.status, 200);
+          assert.deepEqual(await response.json(), expected);
+        }
+        for (const query of ["?zone=East&zone=West", "?date_from=2025-02-30",
+          ...(route === "/records" ? ["?page=0", "?page_size=51"] : [])])
+          assert.equal((await fetch(url + query, { headers })).status, 400);
+        const read = store.officialArchive;
+        const log = console.error;
+        const logs = [];
+        try {
+          console.error = (...args) => logs.push(args);
+          // A genuine SQL error must not become an archive-filter 400.
+          store.officialArchive = () => db.query("SELECT * FROM missing_archive_test_relation");
+          const failure = await fetch(url, { headers });
+          assert.equal(failure.status, 500);
+          assert.deepEqual(await failure.json(), { error: "Official baseline query failed." });
+          assert.equal(logs[0][1].code, "42P01");
+          assert.ok(!JSON.stringify(logs).includes("missing_archive_test_relation"));
+        } finally {
+          store.officialArchive = read;
+          console.error = log;
+        }
+      }
     }
   }
   assert.equal((await store.list("reports")).length, 0);
@@ -299,7 +341,16 @@ try {
   // Boot the actual adapter; no importer is imported or source archive opened.
   const { default: handler } = await import("../api/index.js");
   const { ensureServerReady } = await import("../server/src/app.js");
-  server = createServer(handler);
+  server = createServer((req, res) => {
+    // Vercel can pre-populate req.query before the adapter normalizes req.url.
+    const url = new URL(req.url, "http://localhost");
+    Object.defineProperty(req, "query", {
+      configurable: true,
+      value: { ...Object.fromEntries(url.searchParams),
+        __tarmac_path: url.searchParams.get("__tarmac_path")?.split("/") },
+    });
+    return handler(req, res);
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const response = await fetch(
@@ -310,12 +361,32 @@ try {
   assert.equal(response.status, 200);
   assert.equal((await response.json()).demo_mode, false);
   const ready = await ensureServerReady();
+  const officer = await store.list("users");
+  await ready.store.insert("users", officer.find((user) => user.role === "govt"));
+  ready.store.officialArchive = (v, f) => readOfficialArchive(db, v, f);
+  const adapterBase = "http://127.0.0.1:" + server.address().port;
+  const login = await fetch(adapterBase + "/api/index.js?__tarmac_path=auth/login", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role: "govt", name: "Archive Test govt", password: "test-only-password" }),
+  });
+  assert.equal(login.status, 200);
+  const { token: adapterToken } = await login.json();
+  for (const route of ["", "/records", "/ward-compare"]) {
+    const response = await fetch(adapterBase + "/api/index.js?__tarmac_path=govt/official-baseline" +
+      route + "&path=internal&route=internal&zone=&ward=", {
+      headers: { Authorization: "Bearer " + adapterToken },
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), JSON.parse(JSON.stringify(await readOfficialArchive(db,
+      route === "/records" ? "records" : route === "/ward-compare" ? "ward-compare" : "summary",
+      validateArchiveQuery({}, route === "/records")))));
+  }
   assert.equal((await ready.store.list("reports")).length, 0);
   await new Promise((resolve) => server.close(resolve));
   server = null;
   await ready.close();
   console.log(
-    "PASS actual VERCEL=1 adapter health with seeding/demo disabled and empty live ledger",
+    "PASS actual VERCEL=1 adapter health and all archive routes with pre-parsed rewrite metadata, empty filters; seeding/demo disabled",
   );
 } finally {
   if (server) await new Promise((resolve) => server.close(resolve));
