@@ -1,3 +1,4 @@
+import { EvidenceToken } from '../EvidenceImage.jsx';
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, HardHat, UserRound } from 'lucide-react';
 import { api } from '../../lib/citizenApi.js';
@@ -38,7 +39,7 @@ export function AccountGate({ role, children }) {
   }, [token, role, attempt]); // Identity is fixed by the signed token.
 
   if (!token) return <AuthWindow key={role} role={role} onSuccess={(result) => setVerified(result)} />;
-  if (verified?.token === token) return children({ ...session, user: verified.user ?? session.user });
+  if (verified?.token === token) return <EvidenceToken.Provider value={token}>{children({ ...session, user: verified.user ?? session.user })}</EvidenceToken.Provider>;
   return <section className="glass-panel mx-auto max-w-[410px] rounded-3xl p-6 text-sm" aria-live="polite">
     {failure?.token === token ? <><p role="alert">{failure.message}</p><GlowButton className="mt-3" variant="secondary" onClick={() => { setFailure(null); setAttempt((value) => value + 1); }}>Retry</GlowButton></> : <p>Checking your session…</p>}
   </section>;

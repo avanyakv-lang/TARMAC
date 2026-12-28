@@ -46,6 +46,7 @@ export function LandingPage() {
       notify({ title: portal.name + ' opened', message: 'Signed in as ' + user.name, tone: 'success' });
       navigate(portal.path);
     } catch (error) {
+      if (portal.path === '/govt' && error.status === 404) { navigate('/govt'); return; }
       notify({ title: 'Demo sign-in unavailable', message: error.message, tone: 'error' });
     } finally { setBusy(''); }
   }

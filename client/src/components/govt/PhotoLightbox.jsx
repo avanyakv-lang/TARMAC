@@ -1,3 +1,4 @@
+import { EvidenceImage } from '../EvidenceImage.jsx';
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { formatCoordinates, formatDefect, formatElevation, formatPhotoTime } from './photoTelemetry.js';
@@ -41,7 +42,7 @@ export function PhotoLightbox({ photos, index, street, onSelect, onClose }) {
         <button ref={closeButton} className={control} type="button" onClick={onClose}><X size={16} aria-hidden="true" /> Close</button>
       </header>
       <div className="grid min-h-0 place-items-center overflow-hidden rounded-2xl bg-slate-950/5 dark:bg-black/30">
-        <img key={photo.id} src={photo.photo_url} alt={formatDefect(photo) + ' at ' + street}
+        <EvidenceImage key={photo.id} src={photo.photo_url} alt={formatDefect(photo) + ' at ' + street}
           className="h-full min-h-0 w-full object-contain" />
       </div>
       <footer className="space-y-3 rounded-3xl border border-slate-200 bg-white/85 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-slate-900/85 sm:p-4">

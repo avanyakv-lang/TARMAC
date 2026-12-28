@@ -6,7 +6,7 @@ import { changesFor, criteriaFor, fieldsFor, ledger, newRow, presentRow, toRecor
 import { wardCandidates } from './reference.js';
 
 function linkMedia(table, row) {
-  const link = (field, url) => row[field]?.startsWith('data:') ? url : row[field];
+  const link = (field, url) => /^(data|sb):/.test(row[field]) ? url : row[field];
   if (table === 'reports') return { ...row, image_data_url: link('image_data_url', '/api/media/reports/' + row.id) };
   if (table === 'bids') {
     const { quotation_file_data, quotation_extracted_text, quotation_analysis_json, ...metadata } = row;
@@ -145,13 +145,14 @@ function memoryTransaction(data, now) {
         .filter((user) => (!role || user.role === role) && normalizedName(user.name) === normalizedName(name))
         .slice(0, 2).map((user) => output('users', user));
     },
-    async findNearestCluster(lat, lng, elevation, radius) {
+    async findNearestCluster(lat, lng, elevation, radius, all = false) {
       const nearest = Object.values(data.clusters)
         .filter((row) => row.elevation_type === elevation && row.status !== 'closed')
         .map((row) => ({ row, distance: haversineMeters(lat, lng, row.center_lat, row.center_lng) }))
         .filter(({ distance }) => distance <= radius)
-        .sort((a, b) => a.distance - b.distance || compare(a.row.id, b.row.id))[0];
-      return output('clusters', nearest?.row);
+        .sort((a, b) => a.distance - b.distance || compare(a.row.id, b.row.id));
+      if (all) return nearest.map(({ row }) => output('clusters', row));
+      return output('clusters', nearest[0]?.row);
     },
     async deleteDigOnce(id) {
       const key = toRecordId(id);
