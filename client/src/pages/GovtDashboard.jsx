@@ -1,3 +1,5 @@
+import { EvidenceToken } from '../components/EvidenceImage.jsx';
+import { ExportControls } from '../components/govt/ExportControls.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Plus, Radio, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/citizenApi.js';
@@ -8,7 +10,7 @@ import { BengaluruMap } from '../components/govt/BengaluruMap.jsx';
 import { CopilotInspector } from '../components/govt/CopilotInspector.jsx';
 import { DigOnceModal } from '../components/govt/DigOnceModal.jsx';
 import { OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
-import { clusterName, ensureGovt, govtRequest } from '../components/govt/govtApi.js';
+import { clusterName, ensureGovt, govtRequest, signInGovt, signOutGovt } from '../components/govt/govtApi.js';
 import '../components/govt/govt.css';
 
 const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED', 'DEMO_RESET']);
@@ -38,7 +40,7 @@ export function GovtDashboard() {
 
   const authenticate = useCallback(() => {
     setAuthError('');
-    ensureGovt().then(setSession).catch((failure) => setAuthError(failure.message));
+    ensureGovt().then(setSession).catch((failure) => setAuthError(failure.status === 404 ? 'Use your assigned government account.' : failure.message));
   }, []);
   useEffect(authenticate, [authenticate]);
 
@@ -131,12 +133,29 @@ export function GovtDashboard() {
     } catch (failure) { setNotice(failure.message); }
     finally { setBusy(''); }
   }
-  return <div className="space-y-5 sm:space-y-6">
+  if (!session && authError) return <form className="frosted-chrome mx-auto grid max-w-md gap-4 rounded-3xl p-6"
+    onSubmit={async event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      try {
+        setSession(await signInGovt(fields.get('name'), fields.get('password')));
+        setAuthError('');
+      } catch (error) { setAuthError(error.message); }
+    }}>
+    <h1 className="text-xl font-bold">Government sign-in</h1>
+    <label>Account name<input className="mt-1 block w-full rounded-xl border p-3" name="name" autoComplete="username" required /></label>
+    <label>Password<input className="mt-1 block w-full rounded-xl border p-3" name="password" type="password" autoComplete="current-password" required /></label>
+    <p role="status">{authError}</p>
+    <GlowButton type="submit">Sign in</GlowButton>
+  </form>;
+
+  return <EvidenceToken.Provider value={session?.token}><div className="space-y-5 sm:space-y-6">
     <header className="grid items-start gap-4 xl:grid-cols-[1fr_auto]">
       <div>
         <p className="eyebrow mb-2">Government command dashboard</p>
         <h1 className="page-title">Bengaluru Road Operations <span className="text-slate-600">(GBA / BBMP)</span></h1>
         <div className="mt-4 flex flex-wrap items-start gap-2">
+          {session && !session.user.demo && <GlowButton variant="ghost" onClick={() => { signOutGovt(); window.location.assign('/'); }}>Sign out</GlowButton>}
           <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
           <SystemStatus health={health} transport={transport} refresh={refresh} />
         </div>
@@ -175,11 +194,12 @@ export function GovtDashboard() {
         </ul>
       </GlassCard>
       <div ref={inspector} className="min-w-0 scroll-mt-36 lg:scroll-mt-24">
+        {session && <ExportControls clusterId={cluster?.id} />}
         <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={clusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>
     {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}
-  </div>;
+  </div></EvidenceToken.Provider>;
 }
 
 function SystemStatus({ health, transport, refresh }) {

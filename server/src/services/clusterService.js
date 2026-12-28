@@ -1,7 +1,9 @@
+import { requireThat } from '../utils/http.js';
 import { newRow } from '../db/ledger.js';
 import { zoneConflict } from './digOnceService.js';
 
-export const CLUSTER_RADIUS_METERS = 40;
+import { candidateFor, CLUSTER_RADIUS_METERS } from './deduplicationService.js';
+export { CLUSTER_RADIUS_METERS };
 const RESURFACING_SCOPE = 'Full Road Resurfacing';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const severityRank = { low: 0, medium: 1, high: 2 };
@@ -24,6 +26,7 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
     ...(id === undefined ? {} : { id }),
     ...(created_at === undefined ? {} : { created_at }),
     user_id, user_name, lat, lng, bearing, elevation_type: elevation_type ?? 'ground',
+    image_sha256: input.image_sha256, visual_hash: input.visual_hash,
     image_data_url, defect_type, severity, estimated_area_m2, road_name, neighborhood, geocode_source, watermark_hash,
   }, tx.now);
 
@@ -39,7 +42,38 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
   }
 
   const ward = await tx.lookupWard(report.lat, report.lng);
-  const match = await tx.findNearestCluster(report.lat, report.lng, report.elevation_type, CLUSTER_RADIUS_METERS);
+  let match = await tx.findNearestCluster(report.lat, report.lng, report.elevation_type, CLUSTER_RADIUS_METERS);
+  if (report.image_sha256) {
+    const best = await candidateFor(tx, report);
+    if (best) match = best.cluster;
+    const [exact] = await tx.list('reports', { image_sha256: report.image_sha256 });
+    if (exact) {
+      requireThat(exact.cluster_id === match?.id && exact.defect_type === report.defect_type,
+        409, 'This photograph was already used for another site or issue');
+      return { report: exact, cluster: match, duplicate: true };
+    }
+    const comparison = best && {
+      report_id: best.report_id, bits: best.bits,
+      same: input.comparison?.report_id === best.report_id ? input.comparison.same : null,
+    };
+    const similar = comparison && comparison.bits <= 6;
+    let decision = match ? 'proximity' : 'new';
+    if (comparison) {
+      if (comparison.same === false || (comparison.same === null && !similar)) {
+        match = null;
+        decision = comparison.same === false ? 'agnes_distinct' : 'visual_distinct';
+      } else {
+        decision = comparison.same ? 'agnes_match' : 'visual_match';
+      }
+    } else if (match) {
+      const nearby = await tx.list('reports', { cluster_id: match.id }, { mediaLinks: true });
+      if (!nearby.some(r => r.defect_type === report.defect_type)) {
+        match = null;
+        decision = 'different_type';
+      }
+    }
+    report.evidence_check = { decision, comparison, verification: input.verification };
+  }
   const reportCount = (match?.report_count ?? 0) + 1;
   const upvoteCount = (match?.upvote_count ?? 0) + 1;
   const corridorEscalated = Boolean(match?.corridor_escalated || reportCount >= 5);

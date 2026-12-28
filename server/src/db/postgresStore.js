@@ -146,15 +146,15 @@ function postgresTransaction(client, now) {
       );
       return presentRow(table, rows[0]);
     },
-    async findNearestCluster(lat, lng, elevation, radius) {
+    async findNearestCluster(lat, lng, elevation, radius, all = false) {
       const { rows } = await client.query(
         'SELECT ' + projection('clusters') + ' FROM clusters'
         + " WHERE status <> 'closed' AND elevation_type = $3"
         + ' AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $4, false)'
-        + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), id LIMIT 1',
+        + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), id' + (all ? '' : ' LIMIT 1'),
         [lng, lat, elevation, radius],
       );
-      return presentRow('clusters', rows[0]);
+      return all ? rows.map(row => presentRow('clusters', row)) : presentRow('clusters', rows[0]);
     },
     async deleteDigOnce(id) {
       const { rows } = await client.query('DELETE FROM dig_once_zones WHERE id = $1 RETURNING ' + projection('dig_once_zones'), [toRecordId(id)]);
@@ -190,7 +190,7 @@ const mediaPaths = {
 };
 
 function mediaSql(field, path, suffix = '') {
-  return "CASE WHEN " + field + " LIKE 'data:%' THEN '" + path + "' || id::text || '" + suffix + "' ELSE " + field + " END";
+  return "CASE WHEN " + field + " ~ '^(data|sb):' THEN '" + path + "' || id::text || '" + suffix + "' ELSE " + field + " END";
 }
 
 function sqlValues(table, values) {

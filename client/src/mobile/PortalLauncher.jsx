@@ -1,3 +1,4 @@
+import { EvidenceImage, EvidenceToken } from '../components/EvidenceImage.jsx';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Camera, ChevronRight, HardHat, MapPin, Monitor, Route } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -59,7 +60,7 @@ export function PortalLauncher() {
       <h2 id="street-heading">Most reported roads</h2>
       <div className="glass-panel overflow-hidden rounded-3xl">
         {streets.slice(0, 3).map((site) => <Link key={site.id} to="/citizen#citizen-repairs">
-          {site.thumbnail_url ? <img src={site.thumbnail_url} alt="" /> : <Route size={21} aria-hidden="true" />}
+          {site.thumbnail_url ? <EvidenceToken.Provider value={account?.token}><EvidenceImage src={site.thumbnail_url} alt="" fallback={<Route size={21} aria-hidden="true" />} /></EvidenceToken.Provider> : <Route size={21} aria-hidden="true" />}
           <span><strong>{site.road_name || site.ward_name || 'Road report'}</strong>
             <small>{site.report_count} {site.report_count === 1 ? 'report' : 'reports'} · {states[site.status] ?? 'Active'}</small>
           </span>

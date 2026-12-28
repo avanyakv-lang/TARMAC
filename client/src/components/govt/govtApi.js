@@ -19,6 +19,17 @@ function save(session) {
   } catch { /* The active tab can retain its session in memory. */ }
 }
 
+export async function signInGovt(name, password) {
+  const session = await api('/auth/government-login', { body: { name, password } });
+  if (!valid(session)) throw new Error('Invalid government session');
+  save(session);
+  return session;
+}
+
+export function signOutGovt() {
+  save(null);
+}
+
 export function ensureGovt({ force = false } = {}) {
   if (!current) {
     try { current = JSON.parse(sessionStorage.getItem(key)); } catch { /* Sign in below. */ }
