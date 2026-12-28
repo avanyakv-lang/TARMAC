@@ -14,7 +14,7 @@ function publicProfile(user) {
 
 export function createAuth(store, { demoMode, secret = process.env.JWT_SECRET || (demoMode ? demoSecret : '') }) {
   if (!demoMode && (secret === demoSecret || Buffer.byteLength(secret) < 32)) {
-    throw new Error('JWT_SECRET must contain at least 32 bytes when demo mode is disabled');
+    throw Object.assign(new Error('JWT_SECRET must contain at least 32 bytes when demo mode is disabled'), { code: 'JWT_SECRET_INVALID' });
   }
 
   function session(user) {

@@ -1,4 +1,15 @@
-CREATE EXTENSION IF NOT EXISTS postgis;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') THEN
+    BEGIN
+      CREATE EXTENSION IF NOT EXISTS postgis;
+    EXCEPTION WHEN insufficient_privilege OR undefined_file OR feature_not_supported THEN
+      RAISE EXCEPTION USING ERRCODE = 'PZ001',
+        MESSAGE = 'PostGIS is required. Enable it on the target database as an authorized role.',
+        DETAIL = SQLERRM;
+    END;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -16,7 +27,13 @@ ALTER TABLE users
   ADD COLUMN IF NOT EXISTS phone text,
   ADD COLUMN IF NOT EXISTS address text,
   ADD COLUMN IF NOT EXISTS password_hash text;
-CREATE UNIQUE INDEX IF NOT EXISTS users_role_normalized_name_idx ON users (role, lower(trim(name)));
+DO $$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS users_role_normalized_name_idx ON users (role, lower(trim(name)));
+EXCEPTION WHEN unique_violation THEN
+  -- Legacy accounts remain intact. Registration also checks under an advisory lock.
+  RAISE WARNING 'Legacy duplicate account names prevented the normalized-name index from being created';
+END $$;
 CREATE INDEX IF NOT EXISTS users_normalized_name_idx ON users (lower(trim(name)));
 
 CREATE TABLE IF NOT EXISTS clusters (

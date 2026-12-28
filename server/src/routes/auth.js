@@ -37,10 +37,13 @@ export function authRoutes({ store, auth }) {
     const password_hash = hashPassword(body.password);
     let user;
     try {
-      // An indexed store constraint resolves concurrent registrations.
-      user = await store.insert('users', {
-        id, name, email: id + '@accounts.tarmac.invalid', role, phone, address, password_hash,
-        ...(role === 'contractor' ? { kyc_tier: 1, completed_jobs_count: 0, trust_score: 70 } : {}),
+      user = await store.transaction(async (tx) => {
+        await tx.lockRegistration();
+        requireThat(!(await tx.findUsersByName(name, role)).length, 409, duplicate);
+        return tx.insert('users', {
+          id, name, email: id + '@accounts.tarmac.invalid', role, phone, address, password_hash,
+          ...(role === 'contractor' ? { kyc_tier: 1, completed_jobs_count: 0, trust_score: 70 } : {}),
+        });
       });
     } catch (error) {
       requireThat(error.code !== '23505' || error.constraint !== 'users_role_normalized_name_idx', 409, duplicate);

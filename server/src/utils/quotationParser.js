@@ -1,4 +1,3 @@
-import { extractText, getDocumentProxy } from 'unpdf';
 import { HttpError, requireThat } from './http.js';
 
 const maxBytes = 2_500_000;
@@ -28,11 +27,18 @@ export async function parseQuotation(body) {
   let text = '';
   if (mime === 'application/pdf') {
     requireThat(bytes.subarray(0, 5).toString() === '%PDF-', 415, 'The selected file is not a PDF');
+    let parser;
+    try {
+      parser = await import('unpdf');
+    } catch (error) {
+      console.error('Quotation PDF parser could not load:', error.code ?? error.name);
+      throw new HttpError(503, 'PDF quotation parsing is unavailable. Upload a text file or an image.');
+    }
     let pdf;
     try {
-      pdf = await getDocumentProxy(new Uint8Array(bytes), { isEvalSupported: false, stopAtErrors: true, maxImageSize: 16_777_216 });
+      pdf = await parser.getDocumentProxy(new Uint8Array(bytes), { isEvalSupported: false, stopAtErrors: true, maxImageSize: 16_777_216 });
       requireThat(pdf.numPages <= 40, 422, 'Quotation PDFs must contain 40 pages or fewer');
-      const result = await extractText(pdf, { mergePages: true });
+      const result = await parser.extractText(pdf, { mergePages: true });
       text = result.text;
     } catch (error) {
       if (error instanceof HttpError) throw error;

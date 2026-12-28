@@ -1,4 +1,5 @@
 import { envFlag } from './config/env.js';
+import { duringStartup } from './config/startup.js';
 import { additionalWards, wards } from './db/reference.js';
 import { createEscrowService } from './services/escrowService.js';
 import { createGeocodeService } from './services/geocodeService.js';
@@ -25,7 +26,7 @@ export let app;
 let initialization;
 
 export function ensureServerReady() {
-  initialization ??= createApiServer({ serverless: true }).then((ready) => {
+  initialization ??= duringStartup('configure', () => createApiServer({ serverless: true })).then((ready) => {
     app = ready.app;
     return ready;
   }).catch((error) => {
@@ -48,15 +49,17 @@ export async function createApiServer({
   slaPollMs = 30000,
   serverless = Boolean(process.env.VERCEL),
 } = {}) {
-  const database = store ?? await createStore({ clock });
+  const database = store ?? await duringStartup('open_storage', () => createStore({ clock }));
   const demoResetEnabled = demoMode && seedDemoData && ['json', 'memory'].includes(database.mode);
   try {
-    const auth = createAuth(database, { demoMode, secret: jwtSecret });
+    const auth = await duringStartup('configure_auth', () => createAuth(database, { demoMode, secret: jwtSecret }));
     const escrow = createEscrowService(escrowOptions);
     const geocoder = createGeocodeService(geocodeOptions);
     if (seedDemoData) {
-      await seedStore(database);
-      await backfillSeedEscrow(database);
+      await duringStartup('seed_demo', async () => {
+        await seedStore(database);
+        await backfillSeedEscrow(database);
+      });
     }
 
     const app = express();

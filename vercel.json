@@ -1,13 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "npm install && npm --prefix client install && npm --prefix server install",
+  "installCommand": "npm ci",
   "buildCommand": "npm --prefix client run build",
   "outputDirectory": "client/dist",
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
-      "includeFiles": "{server/src/data/**,server/src/db/schema.sql,node_modules/@jsquash/webp/codec/dec/webp_dec.wasm}",
+      "includeFiles": "{server/src/data/**,server/src/db/schema.sql,node_modules/@jsquash/webp/codec/dec/webp_dec.wasm,node_modules/unpdf/dist/**}",
       "excludeFiles": "{server/.env,server/.env.*,server/var/**}"
     }
   },

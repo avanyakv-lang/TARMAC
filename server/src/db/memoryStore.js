@@ -101,6 +101,7 @@ function memoryTransaction(data, now) {
     },
     async lockSeed() {},
     async lockWorkflow() {},
+    async lockRegistration() {},
     async lockClustering() {},
     async get(table, id) {
       fieldsFor(table);

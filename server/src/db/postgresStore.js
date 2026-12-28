@@ -3,13 +3,14 @@ import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { changesFor, criteriaFor, fieldsFor, newRow, presentRow, toRecordId } from './ledger.js';
 import { wardCandidates } from './reference.js';
+import { duringStartup, logStartupFailure } from '../config/startup.js';
 
 const { Pool } = pg;
 const lockNamespace = 1413567053;
 const elevationLocks = { ground: 10, flyover: 11, underpass: 12 };
 
 export function postgresPoolOptions(databaseUrl) {
-  if (!databaseUrl?.trim()) throw new Error('DATABASE_URL is required for PostgreSQL storage');
+  if (!databaseUrl?.trim()) throw Object.assign(new Error('DATABASE_URL is required for PostgreSQL storage'), { code: 'DATABASE_URL_REQUIRED' });
   const url = new URL(databaseUrl);
   const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname);
   const sslmode = url.searchParams.get('sslmode');
@@ -29,10 +30,10 @@ export function postgresPoolOptions(databaseUrl) {
 }
 
 export async function openPostgresStore({ databaseUrl, clock }) {
-  const pool = new Pool(postgresPoolOptions(databaseUrl));
+  const pool = await duringStartup('configure_database', () => new Pool(postgresPoolOptions(databaseUrl)));
 
-  async function run(operation) {
-    const client = await pool.connect();
+  async function run(operation, startup = false) {
+    const client = startup ? await duringStartup('database_connect', () => pool.connect()) : await pool.connect();
     let releaseError;
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
@@ -52,20 +53,25 @@ export async function openPostgresStore({ databaseUrl, clock }) {
   }
 
   // Route all otherwise-idle connection errors through the pool error listener.
-  pool.on('error', (error) => console.error('TARMAC PostgreSQL connection error:', error.message));
+  pool.on('error', (error) => logStartupFailure(error, { init_stage: 'database_connection', error_code: error.code ?? 'PG_ERROR' }));
 
   try {
-    const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
-    await run(async (client) => {
+    const schema = await duringStartup('load_schema', () => readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+    await duringStartup('migrate_schema', () => run(async (client) => {
       await lock(client, 0);
       await client.query('CREATE TABLE IF NOT EXISTS tarmac_schema_versions (version text PRIMARY KEY)');
       const version = createHash('sha256').update(schema).digest('hex');
       const applied = await client.query('SELECT 1 FROM tarmac_schema_versions WHERE version = $1', [version]);
       if (!applied.rowCount) {
-        await client.query(schema);
+        try {
+          await client.query(schema);
+        } catch (error) {
+          if (error.code === 'PZ001') Object.assign(error, { initStage: 'enable_postgis', code: 'POSTGIS_UNAVAILABLE' });
+          throw error;
+        }
         await client.query('INSERT INTO tarmac_schema_versions (version) VALUES ($1)', [version]);
       }
-    });
+    }, true));
   } catch (error) {
     await pool.end();
     throw error;
@@ -83,6 +89,7 @@ function postgresTransaction(client, now) {
     now,
     lockSeed: () => lock(client, 1),
     lockWorkflow: () => lock(client, 2),
+    lockRegistration: () => lock(client, 3),
     lockClustering: (elevation) => lock(client, elevationLocks[elevation]),
     async get(table, id) {
       const columns = projection(table);
