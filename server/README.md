@@ -74,3 +74,19 @@ node server/src/db/verifySeed.js
 node server/src/verifyApiFlow.js
 node server/src/verifyApiFlow.js --mock-bucket
 ```
+
+### Check the isolated development profile
+
+Use the ignored server/.env.development file for DATABASE_URL, SUPABASE_URL,
+SUPABASE_BUCKET, SUPABASE_SERVICE_ROLE_KEY, AGNES_API_KEY, AGNES_MODEL and
+AGNES_BASE_URL. Keep the project URL and database connection on the same
+Supabase project. For a session pooler, use the project-specific username.
+The check requires a trusted TLS certificate for PostgreSQL.
+
+Run `node scripts/verifyDevelopment.mjs` from the repository root.
+It checks database metadata and bucket privacy without writing to Supabase.
+When the Agnes key is present it sends the bundled street photo fixture to
+the international Agnes endpoint for inspection and duplicate comparison.
+These calls may consume quota. Fallback responses do not count as success.
+Run `node --env-file=server/.env.development server/src/index.js` for this
+profile instead of running the demo server on the same port.

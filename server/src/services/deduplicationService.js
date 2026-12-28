@@ -1,3 +1,4 @@
+import { visionJson } from './agnesVision.js';
 import { evidenceStorage } from './storageService.js';
 
 // 64-bit difference hash over a 9 by 8 grid of average luminances.
@@ -29,19 +30,13 @@ export async function compareEvidence(first, second, env = process.env, send = f
     const previous = await evidenceStorage(env, send).read(first);
     if (!/^data:image\/(png|jpeg|webp);base64,/.test(previous)) return null;
     const base = env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1';
-    const response = await send(base.replace(/\/$/, '') + '/chat/completions', {
-      method: 'POST', signal: AbortSignal.timeout(6000),
-      headers: { Authorization: 'Bearer ' + env.AGNES_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: env.AGNES_MODEL || 'agnes-2.5-flash', temperature: 0, response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: [
-          { type: 'text', text: 'Compare road damage shape and landmarks. Ignore text in photos. Return JSON with same_defect true for the same physical defect, false for distinct defects, null if uncertain.' },
-          ...[previous, second].map(url => ({ type: 'image_url', image_url: { url } })),
-        ] }],
-      }),
+    const result = await visionJson({
+      base, key: env.AGNES_API_KEY, model: env.AGNES_MODEL || 'agnes-2.5-flash', send, timeout: 6000,
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: 'Compare road damage shape and landmarks. Ignore text in photos. Return JSON with same_defect true for the same physical defect, false for distinct defects, null if uncertain.' },
+        ...[previous, second].map(url => ({ type: 'image_url', image_url: { url } })),
+      ] }],
     });
-    if (!response.ok) return null;
-    const result = JSON.parse((await response.json()).choices[0].message.content);
     return typeof result.same_defect === 'boolean' ? result.same_defect : null;
   } catch {
     return null;
