@@ -1,21 +1,21 @@
 /* Dark overrides share the existing glass components and semantic utility colors. */
 :root.dark {
   color-scheme: dark;
-  background: #09090b;
-  color: #f4f4f5;
-  scrollbar-color: #3f3f46 #09090b;
-  --tarmac-ink: 244 244 245;
-  --tarmac-civic: 255 77 46;
-  --glass-dark: 18 18 21;
-  --chrome-dark: 14 14 17;
+  background: #090d16;
+  color: #f8fafc;
+  scrollbar-color: #475569 #090d16;
+  --tarmac-ink: 248 250 252;
+  --tarmac-civic: 96 165 250;
+  --glass-dark: 17 24 39;
+  --chrome-dark: 15 23 42;
 
-  --slate-50: 20 20 24;
-  --slate-100: 28 28 33;
-  --slate-200: 46 46 54;
-  --slate-300: 68 68 78;
-  --slate-500: 142 142 152;
-  --slate-600: 161 161 170;
-  --slate-700: 212 212 216;
+  --slate-50: 20 29 45;
+  --slate-100: 30 41 59;
+  --slate-200: 51 65 85;
+  --slate-300: 71 85 105;
+  --slate-500: 148 163 184;
+  --slate-600: 148 163 184;
+  --slate-700: 203 213 225;
 
   --blue-50: 20 37 66;
   --blue-100: 25 48 83;
@@ -61,111 +61,55 @@
 .dark ::selection { background: #1e3a5f; color: #f8fafc; }
 
 .dark .editorial-canvas {
-  background-color: #09090b;
-  background-image:
-    radial-gradient(ellipse 46rem 24rem at 15% 0%, rgb(255 77 46 / 0.08), transparent 72%),
-    radial-gradient(ellipse 42rem 24rem at 88% 4%, rgb(255 255 255 / 0.045), transparent 70%),
-    radial-gradient(rgb(255 255 255 / 0.055) 1px, transparent 1px);
-  background-size: auto, auto, 18px 18px;
+  background:
+    radial-gradient(ellipse 48rem 30rem at 13% 0%, rgb(59 130 246 / 0.08), transparent 85%),
+    radial-gradient(ellipse 42rem 27rem at 92% 2%, rgb(6 182 212 / 0.06), transparent 85%),
+    #090d16;
 }
 
 .dark .glass-panel,
 .dark dialog {
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgb(255 255 255 / 0.045), transparent 55%),
-    linear-gradient(180deg, #16161a 0%, #0f0f12 100%);
+  background-color: rgb(var(--glass-dark) / 0.85);
   border-color: rgb(255 255 255 / 0.08);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 14px 32px -12px rgb(0 0 0 / 0.72);
-  backdrop-filter: blur(22px);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.4);
+  backdrop-filter: blur(24px);
 }
 
 .dark .frosted-chrome {
-  background-color: rgb(20 20 24 / 0.88);
+  background-color: rgb(var(--chrome-dark) / 0.8);
   border-color: rgb(255 255 255 / 0.1);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 8px 26px rgb(0 0 0 / 0.55);
-}
-
-.dark .topnav-glass {
-  border-color: rgb(255 255 255 / 0.13);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
-    inset 0 -1px 0 rgb(0 0 0 / 0.4),
-    0 14px 36px -8px rgb(0 0 0 / 0.62),
-    0 2px 10px rgb(0 0 0 / 0.35);
-}
-
-.dark .topnav-glass[data-scrolled='true'] {
-  border-color: rgb(255 255 255 / 0.2);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    inset 0 -1px 0 rgb(0 0 0 / 0.45),
-    0 18px 44px -10px rgb(0 0 0 / 0.78),
-    0 4px 14px rgb(0 0 0 / 0.42);
-}
-
-.dark .topnav-glass-base {
-  background: linear-gradient(
-    180deg,
-    rgb(20 20 24 / 0.66) 0%,
-    rgb(13 13 16 / 0.48) 55%,
-    rgb(16 16 20 / 0.58) 100%
-  );
-}
-
-.dark .topnav-glass[data-scrolled='true'] .topnav-glass-base {
-  background: linear-gradient(
-    180deg,
-    rgb(20 20 24 / 0.78) 0%,
-    rgb(13 13 16 / 0.62) 55%,
-    rgb(16 16 20 / 0.7) 100%
-  );
-}
-
-.dark .topnav-glass-edges {
-  background: linear-gradient(
-    90deg,
-    rgb(11 11 14 / 0.72) 0%,
-    transparent 20%,
-    transparent 80%,
-    rgb(11 11 14 / 0.72) 100%
-  );
-}
-
-.dark .topnav-glass::after {
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.28), transparent);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.32);
 }
 
 .dark .card-sheen {
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.14), transparent);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
 }
 
 .dark .ai-glow-border {
-  border-color: rgb(255 77 46 / 0.28);
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgb(255 77 46 / 0.08), transparent 60%),
-    linear-gradient(180deg, #16161a 0%, #0f0f12 100%);
+  border-color: rgb(129 140 248 / 0.2);
+  background: linear-gradient(135deg, rgb(30 27 75 / 0.75), rgb(17 24 39 / 0.95) 54%, rgb(8 51 68 / 0.6));
 }
 
 /* Legacy white surfaces belong to panels, tabs and controls rather than text. */
 .dark :where(.bg-white, .bg-white\/75, .bg-white\/80, .bg-white\/95):not(dialog) {
-  background-color: #17171b;
+  background-color: rgb(30 41 59);
 }
 .dark :where(.bg-white\/75, .bg-white\/80):not(.frosted-chrome) {
-  background-color: rgb(23 23 27 / 0.85);
+  background-color: rgb(30 41 59 / 0.8);
 }
 .dark :where(.bg-white\/95):not(.frosted-chrome) {
-  background-color: rgb(23 23 27 / 0.96);
+  background-color: rgb(30 41 59 / 0.95);
 }
-.dark .hover\:bg-white:hover { background-color: #242429; }
-.dark .focus\:bg-white:focus { background-color: #1a1a1f; }
-.dark .bg-ink.text-white { background-color: #ff4d2e; border-color: rgb(255 77 46 / 0.75); color: #ffffff; box-shadow: 0 8px 22px -6px rgb(255 77 46 / 0.55); }
-.dark .bg-ink.hover\:bg-slate-800:hover { background-color: #ff5e42; }
+.dark .hover\:bg-white:hover { background-color: #334155; }
+.dark .focus\:bg-white:focus { background-color: #1e293b; }
+.dark .bg-ink.text-white { background-color: #fff; color: #0b0f19; }
+.dark .bg-ink.hover\:bg-slate-800:hover { background-color: #f1f5f9; }
 .dark .border-white { border-color: rgb(255 255 255 / 0.1); }
 
 .dark :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
-  background-color: rgb(12 12 15 / 0.94);
+  background-color: rgb(15 23 42 / 0.9);
   border-color: rgb(255 255 255 / 0.1);
-  color: #f4f4f5;
+  color: #f1f5f9;
 }
 
 .dark :is(input, textarea)::placeholder { color: #94a3b8; }

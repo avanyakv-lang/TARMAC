@@ -1,7 +1,8 @@
-import { CircleCheck, Clock3, ShieldCheck } from 'lucide-react';
+import { Camera, CircleCheck, Clock3, ShieldCheck } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { cn } from '../../lib/cn.js';
-import { ChromeCameraIcon } from './ChromeCameraIcon.jsx';
+import { GlassCard } from '../ui/GlassCard.jsx';
+import { GlowButton } from '../ui/GlowButton.jsx';
 
 export function warrantyMilestone(cluster) {
   return cluster.milestones?.find(({ stage }) => stage === 'warranty_20');
@@ -22,41 +23,30 @@ export function WarrantyAuditCard({ cluster, receipt, t, onOpen }) {
   const payout = paymentPending ? milestone?.razorpay_order_id ?? receipt?.milestone?.razorpay_order_id : receipt?.milestone?.razorpay_payout_id ?? milestone?.razorpay_payout_id;
 
   return (
-    <div className={cn('hardware-tile p-4',
-      ready && 'citizen-audit-ready border-emerald-400/40', released && 'border-emerald-400/35')}>
+    <GlassCard sheen variant={verified ? 'success' : 'default'} className={cn('p-4 sm:p-5',
+      ready && 'citizen-audit-ready bg-gradient-to-br from-cyan-50 via-white to-emerald-50 dark:via-[#111827]', released && 'bg-gradient-to-br from-emerald-50 to-white dark:to-[#111827]')}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl border',
-          verified ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300' : 'border-white/10 bg-white/[0.05] text-[#ff4d2e]')}>
-          {verified ? <CircleCheck size={19} aria-hidden="true" /> : <ShieldCheck size={19} aria-hidden="true" />}
+        <span className={cn('grid size-10 shrink-0 place-items-center rounded-2xl', verified ? 'bg-emerald-100 text-emerald-800' : 'bg-cyan-100 text-cyan-900')}>
+          {verified ? <CircleCheck size={21} aria-hidden="true" /> : <ShieldCheck size={21} aria-hidden="true" />}
         </span>
-        <span className={cn('rounded-full border px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider',
-          verified || ready ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300' : 'border-amber-400/30 bg-amber-500/15 text-amber-300')}>
+        <span className={cn('rounded-full px-2.5 py-1 text-xs font-bold', verified || ready ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900')}>
           {verified ? t.auditVerified : ready ? t.auditReady : t.status.warranty_hold}
         </span>
       </div>
-      <h3 className="mt-3 text-base font-bold leading-tight tracking-tight text-white">{cluster.road_name || t.unnamedRoad}</h3>
+      <h3 className="mt-3 text-lg font-bold leading-tight tracking-tight">{cluster.road_name || t.unnamedRoad}</h3>
       {verified ? (
-        <motion.div initial={{ opacity: 0.75, y: 3 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-emerald-200" role="status">
-          <p className="font-mono text-xs font-bold">{paymentPending ? t.auditOrder : t.auditSuccess}</p>
-          {receipt?.contractor && <p className="mt-1 font-mono text-xs">{t.auditTrust(receipt.contractor.trust_score)}</p>}
-          {payout && <code aria-label={paymentPending ? t.testOrder : t.payout} className="mt-1.5 block break-all font-mono text-[11px]">{payout}</code>}
+        <motion.div initial={{ opacity: 0.75, y: 3 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-900" role="status">
+          <p className="font-mono font-bold">{paymentPending ? t.auditOrder : t.auditSuccess}</p>
+          {receipt?.contractor && <p className="mt-1 font-mono text-sm">{t.auditTrust(receipt.contractor.trust_score)}</p>}
+          {payout && <code aria-label={paymentPending ? t.testOrder : t.payout} className="mt-1.5 block break-all font-mono text-xs">{payout}</code>}
         </motion.div>
       ) : (
         <>
-          <p className="mt-2 font-mono text-xs leading-5 text-zinc-400">{ready ? t.auditPrompt : t.auditWaiting}</p>
-          {ready ? (
-            <button
-              type="button"
-              onClick={() => onOpen(cluster)}
-              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-[#ff4d2e]/70 bg-[#ff4d2e] px-4 font-mono text-[11px] font-bold uppercase tracking-wider text-white"
-            >
-              <ChromeCameraIcon size="sm" />{t.auditButton}
-            </button>
-          ) : (
-            <Clock3 size={16} className="mt-3 text-zinc-500" aria-hidden="true" />
-          )}
+          <p className="mt-2 text-sm leading-6 text-slate-700">{ready ? t.auditPrompt : t.auditWaiting}</p>
+          {ready ? <GlowButton className="mt-3" onClick={() => onOpen(cluster)}><Camera size={16} aria-hidden="true" />{t.auditButton}</GlowButton>
+            : <Clock3 size={17} className="mt-3 text-slate-500" aria-hidden="true" />}
         </>
       )}
-    </div>
+    </GlassCard>
   );
 }

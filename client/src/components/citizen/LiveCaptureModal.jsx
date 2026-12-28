@@ -56,41 +56,24 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
   }, []);
 
   useEffect(() => {
-    if (!video.current) return;
-    video.current.srcObject = simulated ? null : device.stream;
-    if (!simulated && device.stream) {
-      video.current.play()?.catch(() => {
-        if (mounted.current) setIssue('cameraPlayback');
-      });
-    }
+    if (video.current) video.current.srcObject = simulated ? null : device.stream;
   }, [simulated, device.stream, photo]);
 
   async function takePhoto() {
-    if (!locked || busy) return;
+    if (!locked || !gps || gpsWeak || busy) return;
     setBusy(true);
     setIssue(null);
     try {
-      const gpsAge = Date.now() - Date.parse(gps?.captured_at);
-      const freshGps = gps && gpsAge >= 0 && gpsAge <= 15000
-        && Number.isFinite(gps.accuracy_m) && gps.accuracy_m <= 60;
-      const captureGps = preset ? gps : freshGps ? gps : await device.refreshGps();
-      if (!preset && (!Number.isFinite(captureGps.accuracy_m) || captureGps.accuracy_m > 60)) {
-        throw Object.assign(new Error('GPS accuracy exceeds the capture limit'), { code: 'GPS_ACCURACY' });
-      }
       const bearing = device.bearing;
       const shot = await watermarkCapture(simulated ? demoFrame.current : video.current, {
-        gps: captureGps, bearing, elevation, simulated, preset, isAudit,
+        gps, bearing, elevation, simulated, preset, isAudit,
       });
       if (mounted.current) {
         frame.current = { id: crypto.randomUUID(), elevation_type: elevation, defect_type: defect, severity, estimated_area_m2: Number(area), ...(bearing == null ? {} : { bearing }), capture: shot.capture };
         setPhoto(shot);
       }
-    } catch (error) {
-      if (mounted.current) {
-        setIssue(error.code === 'GPS_ACCURACY' ? 'gpsWeak'
-          : error.code === 1 ? 'gpsPermission'
-            : error.code === 2 || error.code === 3 ? 'gpsUnavailable' : 'captureIssue');
-      }
+    } catch {
+      if (mounted.current) setIssue('captureIssue');
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -109,17 +92,6 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
     }
   }
 
-  async function retryPlayback() {
-    if (!video.current) return;
-    try {
-      await video.current.play();
-      setViewReady(true);
-      setIssue(null);
-    } catch {
-      setIssue('cameraPlayback');
-    }
-  }
-
   function toggleSimulation() {
     setIssue(null);
     setViewReady(false);
@@ -129,7 +101,7 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
   }
 
   const cameraStatus = !simulated && (device.camera === 'unavailable' || device.camera === 'insecure')
-    ? t[device.cameraError || (device.camera === 'insecure' ? 'cameraSecure' : 'cameraUnavailable')]
+    ? t[device.camera === 'insecure' ? 'cameraSecure' : 'cameraUnavailable']
     : !simulated && device.camera === 'pending' ? t.cameraPending : null;
 
   return (
@@ -148,7 +120,7 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
             <>
               {simulated
                 ? <img ref={demoFrame} src={isAudit ? demoAuditImage : demoCameraImage} onLoad={() => setDemoReady(true)} alt="" className="absolute inset-0 size-full object-cover" />
-                : <video ref={video} autoPlay playsInline muted onPlaying={() => { setViewReady(true); setIssue(null); }} className="absolute inset-0 size-full object-cover" />}
+                : <video ref={video} autoPlay playsInline muted onLoadedData={() => setViewReady(true)} className="absolute inset-0 size-full object-cover" />}
               {!locked && <div className="absolute inset-0 grid place-items-center bg-slate-100 text-slate-500"><Focus size={44} strokeWidth={1.3} aria-hidden="true" /></div>}
               <Viewfinder active={locked} badge={t[simulated ? 'demoLocked' : locked ? 'cameraLocked' : 'cameraIdle']} />
             </>
@@ -171,7 +143,6 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
             </button>}
             {cameraStatus && <p role="status" className="text-xs leading-5 text-slate-600">{cameraStatus}</p>}
             {!simulated && (device.camera === 'idle' || device.camera === 'unavailable') && <GlowButton variant="secondary" onClick={device.startCamera}>{t.openCamera}</GlowButton>}
-            {issue === 'cameraPlayback' && <GlowButton variant="secondary" onClick={retryPlayback}>{t.retryCamera}</GlowButton>}
             <Telemetry gps={gps} gpsWeak={gpsWeak} device={device} preset={preset} t={t} />
             {demoMode && simulated && <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
               {t.presets}
@@ -208,7 +179,7 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
               <GlowButton loading={busy} onClick={submit}>{busy ? t.processing : t[isAudit ? 'submitAudit' : 'submit']}</GlowButton>
             </>
           ) : (
-            <GlowButton loading={busy} disabled={!locked || !Number.isFinite(Number(area)) || Number(area) < 0.01 || Number(area) > 1000000}
+            <GlowButton loading={busy} disabled={!locked || !gps || gpsWeak || !Number.isFinite(Number(area)) || Number(area) < 0.01 || Number(area) > 1000000}
               onClick={takePhoto}><Camera size={18} aria-hidden="true" />{t.shutter}</GlowButton>
           )}
         </div>
@@ -240,8 +211,7 @@ function Telemetry({ gps, gpsWeak, device, preset, t }) {
   return <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-3 text-xs">
     <div className="min-w-0">
       <p className="flex items-center gap-1.5 font-semibold text-slate-600"><Crosshair size={12} aria-hidden="true" />{preset ? t.demoGps : t.gps}</p>
-      <p className="mt-1 font-mono text-[11px] font-semibold text-ink">{gps ? gps.lat.toFixed(6) + ', ' + gps.lng.toFixed(6) : device.gpsError ? t.gpsBlocked : t.gpsPending}</p>
-      {Number.isFinite(gps?.accuracy_m) && <p className="mt-1 text-[10px] text-slate-600">±{Math.round(gps.accuracy_m)} m</p>}
+      <p className="mt-1 font-mono text-[11px] font-semibold text-ink">{gps ? gps.lat.toFixed(5) + ', ' + gps.lng.toFixed(5) : device.gpsError ? t.gpsBlocked : t.gpsPending}</p>
     </div>
     <div><p className="font-semibold text-slate-600">{t.bearing}</p><p className="mt-1 font-mono font-semibold">{device.bearing == null ? '—' : Math.round(device.bearing) % 360 + '°'}</p></div>
     <span className="font-mono text-[10px] font-semibold text-slate-700">{times.utc} {t.utc} · {times.ist} {t.ist}</span>

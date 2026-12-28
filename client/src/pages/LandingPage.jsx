@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, HardHat, Landmark, Radio } from 'lucide-react';
+import { ArrowRight, Camera, HardHat, Landmark, Radio } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { ChromeCameraIcon } from '../components/citizen/ChromeCameraIcon.jsx';
 import { api } from '../lib/citizenApi.js';
 import { useCivicSocket } from '../lib/civicSocket.js';
 import { ensureGovt } from '../components/govt/govtApi.js';
+import { GlassCard } from '../components/ui/GlassCard.jsx';
 import { GlowButton } from '../components/ui/GlowButton.jsx';
 import { useToast } from '../components/ui/ToastProvider.jsx';
 
 const portals = [
-  { name: 'Citizen PWA', code: '01', path: '/citizen', chromeCamera: true, copy: 'Capture road damage on site and track the repair, public spending, and Day-50 audit.' },
-  { name: 'GBA / BBMP Command', code: '02', path: '/govt', icon: Landmark, copy: 'Review ward clusters, coordinate utility digs, and sign off on transparently ranked tenders.', login: () => ensureGovt({ allowDemo: true }) },
-  { name: 'Contractor Portal', code: '03', path: '/contractor', icon: HardHat, copy: 'Compare micro-tenders, preview your bid score, and verify repairs with before and after proof.' },
+  { name: 'Citizen PWA', path: '/citizen', icon: Camera, tint: 'bg-blue-50 text-blue-700', copy: 'Capture road damage on site and track the repair, public spending, and Day-50 audit.' },
+  { name: 'GBA / BBMP Command', path: '/govt', icon: Landmark, tint: 'bg-indigo-50 text-indigo-700', copy: 'Review ward clusters, coordinate utility digs, and sign off on transparently ranked tenders.', login: () => ensureGovt({ allowDemo: true }) },
+  { name: 'Contractor Portal', path: '/contractor', icon: HardHat, tint: 'bg-emerald-50 text-emerald-700', copy: 'Compare micro-tenders, preview your bid score, and verify repairs with before and after proof.' },
 ];
 const steps = ['Camera-Lock Capture', '40m Elevation Clustering', 'Agnes AI Rate-Card Brief', 'Human Ward Sign-Off', '60/25/15 Anti-Collusion Bid', 'Real Pixel Proof Match', '30/50/20 Warranty Escrow'];
 
@@ -51,102 +51,44 @@ export function LandingPage() {
   }
 
   const providers = health?.provider_status;
-  return <div className="space-y-8">
-    <section className="grid items-center gap-6" aria-labelledby="landing-title">
-      <div className="hardware-tile space-y-4 p-5">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
-          <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
-          00 All Systems Operational
-        </p>
-        <h1 id="landing-title" className="font-dot text-[clamp(1.85rem,7.8vw,2.35rem)] font-bold uppercase leading-[1.06] tracking-[0.02em] text-white">
-          Closed-Loop Civic <span className="text-[#ff4d2e]">Road Engineering.</span>
-        </h1>
-        <p className="font-mono text-xs leading-5 text-zinc-400">
-          Bengaluru’s public road ledger connects on-site reports, ward engineering decisions, competitive bids, and verified contractor payouts.
-        </p>
-        <a
-          href="#portal-launchpad"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#ff4d2e]/70 bg-[#ff4d2e] px-5 font-mono text-xs font-bold uppercase tracking-wider text-white shadow-[0_8px_22px_-6px_rgba(255,77,46,0.65)] transition hover:bg-[#ff5e42]"
-        >
-          Choose a portal <ArrowRight size={15} aria-hidden="true" />
-        </a>
+  return <div className="space-y-10 sm:space-y-14">
+    <section className="grid items-center gap-7 md:grid-cols-[1fr_1.05fr] lg:gap-12" aria-labelledby="landing-title">
+      <div className="min-w-0">
+        <h1 id="landing-title" className="text-[clamp(2.55rem,5.4vw,5.1rem)] font-extrabold leading-[1.02] tracking-[-0.065em] text-ink">Closed-Loop Civic <span className="text-civic">Road Engineering.</span></h1>
+        <p className="mt-5 max-w-md text-sm leading-7 text-slate-600 sm:text-base">Bengaluru’s public road ledger connects on-site reports, ward engineering decisions, competitive bids, and verified contractor payouts.</p>
+        <a href="#portal-launchpad" className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-4 text-sm font-bold text-white">Choose a portal <ArrowRight size={16} aria-hidden="true" /></a>
       </div>
-
-      <figure className="hardware-tile overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-          <span className="flex items-center gap-2">
-            <Radio size={13} className={live && !healthError ? 'text-[#ff4d2e]' : 'text-zinc-500'} aria-hidden="true" />
-            Real-World Telemetry
-          </span>
-          <span className="font-dot text-[11px] text-white">{live && !healthError ? 'LIVE' : 'IDLE'}</span>
-        </div>
-        <img className="aspect-[16/10] w-full object-cover" src="/images/bengaluru-aerial.jpg" alt="Illustrated aerial view of a Bengaluru flyover and tree-lined streets" fetchPriority="high" />
-        <figcaption className="border-t border-white/[0.06] p-4" aria-live="polite">
+      <figure className="relative pb-2">
+        <img className="aspect-[4/3] w-full rounded-3xl border border-white object-cover shadow-[0_16px_38px_rgba(15,23,42,0.09)] sm:aspect-[5/4]" src="/images/bengaluru-aerial.jpg" alt="Illustrated aerial view of a Bengaluru flyover and tree-lined streets" fetchPriority="high" />
+        <figcaption className="frosted-chrome relative mx-3 -mt-8 rounded-3xl p-4 sm:mx-6" aria-live="polite">
+          <p className="flex items-center gap-2 text-xs font-bold text-ink"><Radio size={16} className={live && !healthError ? 'text-emerald-700' : 'text-slate-600'} aria-hidden="true"/>Real-World Telemetry</p>
           {providers && !healthError ? <>
-            <p className="font-dot text-lg font-bold uppercase tracking-wide text-white">
-              {health.provider_details?.supplemental_wards_loaded ?? 0} GBA + {providers.wards_loaded} BBMP Wards
-            </p>
-            <ul className="mt-3 flex flex-wrap gap-1.5 font-mono text-[10px] uppercase tracking-wide">
-              {[['OSM Geocoding', providers.geocoder], ['Open-Meteo', providers.weather], ['Agnes AI', providers.agnes]].map(([label, status]) => (
-                <li key={label} className={'rounded-full border px-2.5 py-1 font-semibold ' + (status === 'live' ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300' : 'border-amber-400/30 bg-amber-500/15 text-amber-300')}>
-                  {label} · {status ?? 'offline'}
-                </li>
-              ))}
+            <p className="mt-2 text-sm font-bold">{health.provider_details?.supplemental_wards_loaded ?? 0} GBA + {providers.wards_loaded} BBMP Wards</p>
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {[['OSM Geocoding', providers.geocoder], ['Open-Meteo Weather', providers.weather], ['Agnes AI', providers.agnes]].map(([label, status]) => <li key={label} className={'rounded-full px-2.5 py-1 text-[11px] font-semibold ' + (status === 'live' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900')}>{label} · {status ?? 'unavailable'}</li>)}
             </ul>
-          </> : <p className="font-mono text-xs text-zinc-400">{healthError ? 'Telemetry is temporarily unavailable.' : 'Checking the live system…'}</p>}
+          </> : <p className="mt-2 text-sm text-slate-600">{healthError ? 'Telemetry is temporarily unavailable.' : 'Checking the live system…'}</p>}
         </figcaption>
       </figure>
     </section>
-
-    <section id="portal-launchpad" className="scroll-mt-36 space-y-4" aria-labelledby="portal-heading">
-      <div>
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
-          <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
-          Workspace Selector
-        </p>
-        <h2 id="portal-heading" className="font-dot mt-1 text-2xl font-bold uppercase tracking-[0.03em] text-ink">Choose your workspace</h2>
-      </div>
-      <div className="grid gap-3">
-        {portals.map((portal) => (
-          <section key={portal.path} className="hardware-tile flex flex-col items-start gap-3 p-4">
-            <div className="flex w-full items-center justify-between">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">{portal.code} MODULE</span>
-              <span className="signal-dot" aria-hidden="true" />
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/12 bg-gradient-to-b from-[#1f2026] to-[#0b0b0e]">
-                {portal.chromeCamera ? <ChromeCameraIcon size="md" /> : <portal.icon size={20} className="text-zinc-100" aria-hidden="true" />}
-              </span>
-              <h3 className="text-lg font-extrabold tracking-tight text-white">{portal.name}</h3>
-            </div>
-            <p className="font-mono text-xs leading-5 text-zinc-400">{portal.copy}</p>
-            <GlowButton className="mt-1" loading={busy === portal.path} disabled={!!busy} aria-label={'Launch ' + portal.name} onClick={() => launch(portal)}>
-              Launch Portal <ArrowRight size={15} aria-hidden="true" />
-            </GlowButton>
-          </section>
-        ))}
+    <section id="portal-launchpad" className="scroll-mt-36" aria-labelledby="portal-heading">
+      <h2 id="portal-heading" className="mb-4 text-2xl font-bold tracking-tight sm:text-3xl">Choose your workspace</h2>
+      <div className="grid gap-4 md:grid-cols-3">
+        {portals.map((portal) => <GlassCard key={portal.path} hover className="flex flex-col items-start p-5 sm:p-6">
+          <span className={'mb-4 grid size-11 place-items-center rounded-2xl ' + portal.tint}><portal.icon size={21} aria-hidden="true" /></span>
+          <h3 className="text-xl font-bold tracking-tight">{portal.name}</h3>
+          <p className="mb-5 mt-2 text-sm leading-6 text-slate-600">{portal.copy}</p>
+          <GlowButton className="mt-auto" loading={busy === portal.path} disabled={!!busy} aria-label={'Launch ' + portal.name} onClick={() => launch(portal)}>Launch Portal <ArrowRight size={16} aria-hidden="true" /></GlowButton>
+        </GlassCard>)}
       </div>
     </section>
-
-    <section className="space-y-4" aria-labelledby="loop-heading">
-      <div>
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
-          <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
-          Execution Pipeline
-        </p>
-        <h2 id="loop-heading" className="font-dot mt-1 text-2xl font-bold uppercase tracking-[0.03em] text-ink">How a repair moves</h2>
-      </div>
-      <ol className="grid grid-cols-2 gap-3">
-        {steps.map((step, index) => (
-          <li key={step}>
-            <div className="hardware-tile flex h-full flex-col items-start justify-between gap-3 p-3.5">
-              <span className="font-dot rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-xs font-bold text-[#ff4d2e]">
-                {String(index + 1).padStart(2, '0')}
-              </span>
-              <span className="font-mono text-[11px] font-semibold uppercase leading-4 text-zinc-200">{step}</span>
-            </div>
-          </li>
-        ))}
+    <section aria-labelledby="loop-heading">
+      <h2 id="loop-heading" className="mb-4 text-2xl font-bold tracking-tight sm:text-3xl">How a repair moves through TARMAC</h2>
+      <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+        {steps.map((step, index) => <li key={step}><GlassCard className="flex h-full flex-col items-start gap-2 p-4">
+          <span className="rounded-full bg-blue-50 px-2 py-1 font-mono text-xs font-semibold text-blue-800">{index + 1}</span>
+          <span className="text-sm font-bold leading-5">{step}</span>
+        </GlassCard></li>)}
       </ol>
     </section>
   </div>;
