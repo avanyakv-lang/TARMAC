@@ -8,6 +8,6 @@ const proxy = {
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy },
-  preview: { proxy },
+  server: { host: true, proxy },
+  preview: { host: true, proxy },
 });

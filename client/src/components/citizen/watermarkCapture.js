@@ -28,7 +28,10 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
   const timestamp = new Date();
   const capturedAt = timestamp.toISOString();
   const frame = await encodeUploadJpeg(canvas);
-  const metadata = JSON.stringify({ lat: gps.lat, lng: gps.lng, bearing, elevation, capturedAt, simulated, preset });
+  const metadata = JSON.stringify({
+    lat: gps.lat, lng: gps.lng, accuracy_m: gps.accuracy_m, gps_captured_at: gps.captured_at,
+    bearing, elevation, capturedAt, simulated, preset,
+  });
   const fingerprint = await crypto.subtle.digest('SHA-256', await new Blob([metadata, frame]).arrayBuffer());
   const hash = Array.from(new Uint8Array(fingerprint).slice(0, 6), (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 
@@ -41,7 +44,7 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
   context.textBaseline = 'top';
   let y = canvas.height - band + padding;
   const lines = [
-    'WGS84 ' + gps.lat.toFixed(5) + ', ' + gps.lng.toFixed(5) + '  |  ' + (bearing == null ? '—' : Math.round(bearing) % 360 + '°'),
+    'WGS84 ' + gps.lat.toFixed(6) + ', ' + gps.lng.toFixed(6) + (Number.isFinite(gps.accuracy_m) ? ' ±' + Math.round(gps.accuracy_m) + 'm' : '') + '  |  ' + (bearing == null ? '—' : Math.round(bearing) % 360 + '°'),
     capturedAt.slice(0, 10) + ' ' + captureClocks(timestamp).utc + ' UTC  /  ' + captureClocks(timestamp).ist + ' IST',
     elevation.toUpperCase() + '  |  ' + hash + (simulated || preset ? '  |  DEMO' : ''),
   ];

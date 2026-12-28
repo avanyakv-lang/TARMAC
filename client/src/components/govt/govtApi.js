@@ -1,4 +1,5 @@
 import { api } from '../../lib/citizenApi.js';
+import { saveAccount } from '../../lib/accountApi.js';
 
 const key = 'tarmac.govt.session';
 let current;
@@ -11,12 +12,24 @@ function valid(session) {
   } catch { return false; }
 }
 
-function save(session) {
+export function saveGovt(session) {
   current = session;
   try {
     if (session) sessionStorage.setItem(key, JSON.stringify(session));
     else sessionStorage.removeItem(key);
   } catch { /* The active tab can retain its session in memory. */ }
+  if (session) saveAccount(session);
+}
+
+export function clearGovt() {
+  saveGovt(null);
+}
+
+export function getGovtSession() {
+  if (!current) {
+    try { current = JSON.parse(sessionStorage.getItem(key)); } catch { /* Not signed in. */ }
+  }
+  return valid(current) ? current : null;
 }
 
 export function ensureGovt({ force = false, allowDemo = false } = {}) {
@@ -27,7 +40,7 @@ export function ensureGovt({ force = false, allowDemo = false } = {}) {
   if (!allowDemo) return Promise.resolve(null);
   pending ??= api('/auth/demo-login', { body: { role: 'govt' } }).then((session) => {
     if (!valid(session)) throw new Error('Invalid government session');
-    save(session);
+    saveGovt(session);
     return session;
   }).finally(() => { pending = undefined; });
   return pending;
@@ -36,7 +49,7 @@ export function ensureGovt({ force = false, allowDemo = false } = {}) {
 export async function signInGovernment(name, password) {
   const session = await api('/auth/login', { body: { role: 'govt', name, password } });
   if (!valid(session)) throw new Error('Invalid government session');
-  save(session);
+  saveGovt(session);
   return session;
 }
 
@@ -47,7 +60,7 @@ export async function govtRequest(path, body = {}, method = 'POST', { timeout } 
   try { return await send(session); }
   catch (error) {
     if (error.status !== 401) throw error;
-    if (current?.token === session.token) save(null);
+    if (current?.token === session.token) saveGovt(null);
     if (!session.user.demo) throw new Error('Your government session has expired. Sign in again.');
     return send(await ensureGovt({ allowDemo: true }));
   }

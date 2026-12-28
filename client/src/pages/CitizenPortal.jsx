@@ -1,16 +1,12 @@
-import { isAndroidApp } from '../utils/platform.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, Camera, CircleCheck, ClipboardList, CloudOff, House, Radio, ShieldCheck, Smartphone } from 'lucide-react';
+import { ArrowDown, CircleCheck, ClipboardList, CloudOff, House, Radio, ShieldCheck, Smartphone } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { ChromeCameraIcon } from '../components/citizen/ChromeCameraIcon.jsx';
 import { CivicLedgerFeed } from '../components/citizen/CivicLedgerFeed.jsx';
 import { LiveCaptureModal } from '../components/citizen/LiveCaptureModal.jsx';
 import { useCaptureDevice } from '../components/citizen/useCaptureDevice.js';
 import { isAuditReady, WarrantyAuditCard, warrantyMilestone } from '../components/citizen/WarrantyAuditCard.jsx';
-import { GlassCard } from '../components/ui/GlassCard.jsx';
-import { GlowButton } from '../components/ui/GlowButton.jsx';
 import { useToast } from '../components/ui/ToastProvider.jsx';
-import { ComplaintModal } from '../components/citizen/ComplaintModal.jsx';
-import { uploadComplaint } from '../components/citizen/complaintPhotos.js';
 import { api, retryable } from '../lib/citizenApi.js';
 import { requestAccount } from '../lib/accountApi.js';
 import { AccountChip } from '../components/auth/AuthWindow.jsx';
@@ -37,9 +33,11 @@ function remember(key, value) {
 
 export function CitizenPortal({ session }) {
   const [language, setLanguage] = useState(() => readPreference('language', 'en') === 'kn' ? 'kn' : 'en');
-  const [compact, setCompact] = useState(() => !isAndroidApp && readPreference('view', 'wide') === 'mobile');
+  const [compact, setCompact] = useState(() => {
+    if (isAndroidApp) return false;
+    return readPreference('view', 'mobile') === 'mobile';
+  });
   const [camera, setCamera] = useState(null);
-  const [complaint, setComplaint] = useState(false);
   const [auditResults, setAuditResults] = useState({});
 
   const [providers, setProviders] = useState(null);
@@ -51,7 +49,6 @@ export function CitizenPortal({ session }) {
     setAuditResults({});
     device.release();
     setCamera(null);
-    setComplaint(false);
   });
   const live = transport !== 'offline';
   const { records, enabled, reload, sync } = useOfflineReports(session, t, notify, refresh);
@@ -94,9 +91,6 @@ export function CitizenPortal({ session }) {
     setCompact(!compact);
   }
 
-  const resolveAddress = useCallback(({ lat, lng }, signal) =>
-    requestAccount(session, '/regions/resolve?lat=' + lat + '&lng=' + lng, { signal }), [session]);
-
   function openCamera(target = null) {
     device.open();
     setCamera({ target });
@@ -119,7 +113,7 @@ export function CitizenPortal({ session }) {
   }
 
   async function submitCapture(report) {
-    if (camera?.target) {
+    if (camera.target) {
       if (!navigator.onLine) throw messageError('auditOffline');
       const result = await requestAccount(session, '/tenders/' + camera.target.tender.id + '/warranty-checkin', { body: { capture: report.capture } })
         .catch((error) => { throw messageError(retryable(error) && !navigator.onLine ? 'auditOffline' : 'auditIssue'); });
@@ -133,11 +127,10 @@ export function CitizenPortal({ session }) {
     if (!navigator.onLine) return saveOffline(report);
     let result;
     try {
-      result = await uploadComplaint(session, report);
+      result = await requestAccount(session, '/reports', { body: report });
     } catch (error) {
       if (retryable(error)) return saveOffline(report);
-      if (error.status === 401) throw messageError('sessionIssue');
-      throw error;
+      throw messageError(error.status === 422 ? 'locationIssue' : error.status === 401 ? 'sessionIssue' : 'reportIssue');
     }
     const title = result.duplicate ? 'alreadyLogged' : result.cluster.report_count > 1 ? 'merged' : 'logged';
     notify({ title: t[title], tone: 'success' });
@@ -152,65 +145,100 @@ export function CitizenPortal({ session }) {
   const blocked = records.filter((item) => item.error);
 
   return (
-    <div lang={language} className={cn('citizen-page citizen-portal mx-auto space-y-7 sm:space-y-9', compact && 'lg:max-w-[28rem] lg:rounded-[38px] lg:border lg:border-white lg:bg-white/45 lg:px-5 lg:pt-5 lg:shadow-xl')}>
-      <section id="citizen-home" tabIndex={-1} className="space-y-5" aria-labelledby="citizen-title">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="eyebrow mb-2 text-blue-800">{t.area}</p>
-            <h1 id="citizen-title" className="text-[clamp(2.75rem,6.8vw,5.2rem)] font-extrabold leading-[1.02] tracking-[-0.06em] text-ink">{t.title}</h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">{t.tagline}</p>
+    <div lang={language} className={cn('citizen-page citizen-portal mx-auto space-y-6', compact && 'lg:max-w-[28rem]')}>
+      <section id="citizen-home" tabIndex={-1} className="space-y-4" aria-labelledby="citizen-report-title">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center rounded-full border border-white/10 bg-[#141417] p-1" role="group" aria-label={t.language}>
+            {[['en', 'EN'], ['kn', 'ಕನ್ನಡ']].map(([value, label]) => (
+              <button key={value} type="button" lang={value} aria-pressed={language === value} onClick={() => selectLanguage(value)}
+                className={cn('min-h-8 rounded-full px-3 font-mono text-[11px] font-bold uppercase tracking-wider transition-colors',
+                  language === value ? 'bg-[#ff4d2e] text-white shadow-[0_0_12px_rgba(255,77,46,0.45)]' : 'text-zinc-400 hover:text-white')}>
+                {label}
+              </button>
+            ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="frosted-chrome inline-flex rounded-full p-1" role="group" aria-label={t.language}>
-              {[['en', 'EN'], ['kn', 'ಕನ್ನಡ']].map(([value, label]) => (
-                <button key={value} type="button" lang={value} aria-pressed={language === value} onClick={() => selectLanguage(value)}
-                  className={cn('min-h-9 rounded-full px-3.5 text-xs font-bold', language === value ? 'bg-ink text-white' : 'text-slate-700 hover:bg-slate-100')}>
-                  {label}
-                </button>
-              ))}
-            </div>
             <AccountChip session={session} />
-            {!isAndroidApp && <button type="button" onClick={toggleView} className="frosted-chrome hidden min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-ink lg:inline-flex">
-              <Smartphone size={15} aria-hidden="true" />{compact ? t.wideView : t.mobileView}
+            {!isAndroidApp && <button type="button" onClick={toggleView} className="hardware-tile hidden min-h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-200 lg:inline-flex">
+              <Smartphone size={13} aria-hidden="true" />{compact ? t.wideView : t.mobileView}
             </button>}
           </div>
         </header>
 
-        <GlassCard sheen className="citizen-report-card isolate overflow-hidden p-5 sm:p-7">
-          <div className="relative space-y-3">
-            <span className="grid size-11 place-items-center rounded-2xl border border-blue-200/90 bg-blue-100/90 text-blue-800"><Camera size={22} aria-hidden="true" /></span>
-            <h2 className="text-[clamp(1.45rem,3.1vw,2.25rem)] font-extrabold leading-tight tracking-[-0.04em]">{t.reportHeading}</h2>
-            <p className="max-w-lg text-sm leading-6 text-slate-700">{t.reportCopy}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <GlowButton onClick={() => setComplaint(true)}><Camera size={17} aria-hidden="true" />{t.reportHeading}</GlowButton>
-              {providers?.demo_mode === true && <GlowButton variant="ghost" onClick={() => openCamera()}>{t.openCamera} · Demo</GlowButton>}
-              <GlowButton variant="secondary" to="#citizen-repairs">{t.skipToLedger}<ArrowDown size={15} aria-hidden="true" /></GlowButton>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-0.5 text-[11px] font-bold">
-              <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5', live && isOnline ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900')} role="status">
-                {live && isOnline ? <Radio size={13} aria-hidden="true" /> : <CloudOff size={13} aria-hidden="true" />}
+        <section className="hardware-tile isolate p-5">
+          <div className="relative space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid size-14 shrink-0 place-items-center rounded-2xl border border-white/12 bg-gradient-to-b from-[#1f2026] to-[#0b0b0e] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                  <ChromeCameraIcon size="lg" />
+                </span>
+                <div>
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+                    <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
+                    00 Live Capture
+                  </p>
+                  <p className="font-dot mt-0.5 text-sm font-bold uppercase tracking-wider text-zinc-200">Lens Ready</p>
+                </div>
+              </div>
+              <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider',
+                live && isOnline ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300' : 'border-amber-400/30 bg-amber-500/15 text-amber-300')} role="status">
+                {live && isOnline ? <Radio size={11} aria-hidden="true" /> : <CloudOff size={11} aria-hidden="true" />}
                 {isOnline ? live ? transport === 'polling' ? t.liveSync : t.online : t.serverUnavailable : t.offline}
               </span>
-              {enabled && <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-1.5 text-slate-700">
-                <CircleCheck size={13} className="text-blue-800" aria-hidden="true" />{t.offlineReady}
-              </span>}
-              {pendingCount > 0 && <button onClick={sync} type="button" className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-blue-900" disabled={!isOnline}>{t.queuedCount(pendingCount)}</button>}
+            </div>
+
+            <div className="space-y-2">
+              <h2 id="citizen-report-title" className="text-[1.45rem] font-extrabold leading-tight tracking-[-0.035em] text-white">
+                {t.reportHeading}
+              </h2>
+              <p className="font-mono text-xs leading-5 text-zinc-400">{t.reportCopy}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => openCamera()}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#ff4d2e]/70 bg-[#ff4d2e] px-4 font-mono text-xs font-bold uppercase tracking-wider text-white shadow-[0_8px_24px_-6px_rgba(255,77,46,0.65)] transition hover:bg-[#ff5e42] active:scale-[0.98]"
+              >
+                <ChromeCameraIcon size="sm" />
+                {t.openCamera}
+              </button>
+              <Link
+                to="#citizen-repairs"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 font-mono text-xs font-semibold uppercase tracking-wider text-zinc-200 transition hover:border-white/30 hover:text-white"
+              >
+                {t.skipToLedger}
+                <ArrowDown size={14} aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap gap-2 border-t border-white/[0.06] pt-3 font-mono text-[10px] font-semibold uppercase tracking-wider">
+              {enabled && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-zinc-300">
+                  <CircleCheck size={12} className="text-[#ff4d2e]" aria-hidden="true" />{t.offlineReady}
+                </span>
+              )}
+              {pendingCount > 0 && (
+                <button onClick={sync} type="button" className="rounded-full border border-[#ff4d2e]/40 bg-[#ff4d2e]/15 px-2.5 py-1 text-[#ff8b73]" disabled={!isOnline}>
+                  {t.queuedCount(pendingCount)}
+                </button>
+              )}
             </div>
             {providers?.provider_status && <ProviderHealth health={providers} t={t} />}
           </div>
-        </GlassCard>
+        </section>
 
-        {enabled === false && <p role="status" className="text-sm text-slate-600">{t.syncUnavailable}</p>}
-        {blocked.length > 0 && <div role="status" className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+        {enabled === false && <p role="status" className="font-mono text-xs text-zinc-400">{t.syncUnavailable}</p>}
+        {blocked.length > 0 && <div role="status" className="hardware-tile space-y-2 border-amber-400/35 px-4 py-3 font-mono text-xs text-amber-200">
           <p>{t.queueProblem(blocked.length)}</p>
           {blocked.map((item) => <p key={item.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span>{item.message || t.reportIssue}</span>
+            <span>{item.expired ? t.expired : t.reportIssue}</span>
             <button type="button" className="min-h-9 font-bold underline" onClick={() => removeQueuedReport(item.id).then(reload).catch(() => notify({ title: t.queueFailed, tone: 'error' }))}>{t.discard}</button>
           </p>)}
         </div>}
-        {ready && <Link to="#citizen-warranty" className="citizen-audit-ready flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-900">
-          <span className="flex items-center gap-2"><ShieldCheck className="shrink-0" size={19} aria-hidden="true" />{t.auditReady} · {ready.road_name || t.unnamedRoad}</span>
-          <ArrowDown size={16} className="shrink-0" aria-hidden="true" />
+        {ready && <Link to="#citizen-warranty" className="citizen-audit-ready hardware-tile flex min-h-14 items-center justify-between gap-3 border-emerald-400/40 px-4 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-emerald-300">
+          <span className="flex items-center gap-2"><ShieldCheck className="shrink-0" size={18} aria-hidden="true" />{t.auditReady} · {ready.road_name || t.unnamedRoad}</span>
+          <ArrowDown size={15} className="shrink-0" aria-hidden="true" />
         </Link>}
       </section>
 
@@ -218,27 +246,30 @@ export function CitizenPortal({ session }) {
 
       <section id="citizen-warranty" tabIndex={-1} aria-labelledby="citizen-warranty-title" className="space-y-4">
         <div>
-          <h2 id="citizen-warranty-title" className="text-[clamp(1.65rem,4vw,2.25rem)] font-bold leading-tight tracking-[-0.045em]">{t.audit}</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">{t.auditCopy}</p>
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+            <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
+            Verification Module
+          </p>
+          <h2 id="citizen-warranty-title" className="font-dot mt-1 text-2xl font-bold uppercase leading-none tracking-[0.04em] text-ink">{t.audit}</h2>
+          <p className="mt-2 font-mono text-[11px] leading-5 text-slate-600">{t.auditCopy}</p>
         </div>
-        {audits.length > 0 ? <div className={cn('grid gap-4', !compact && 'lg:grid-cols-2')}>
+        {audits.length > 0 ? <div className="grid gap-3">
           {audits.map((cluster) => <WarrantyAuditCard key={cluster.id} cluster={cluster} receipt={auditResults[cluster.id]} t={t} onOpen={openCamera} />)}
-        </div> : !loading && !failed && <GlassCard className="p-5 text-sm font-semibold text-slate-600">{t.auditEmpty}</GlassCard>}
+        </div> : !loading && !failed && <div className="hardware-tile p-5 font-mono text-xs uppercase tracking-wider text-zinc-400">{t.auditEmpty}</div>}
       </section>
 
-      <nav aria-label={t.dock} className="citizen-dock frosted-chrome fixed left-1/2 z-[1050] flex w-[calc(100%-2rem)] max-w-[25rem] -translate-x-1/2 gap-1 rounded-full p-1.5">
+      <nav aria-label={t.dock} className="citizen-dock fixed left-1/2 z-[1050] flex w-[calc(100%-2rem)] max-w-[25rem] -translate-x-1/2 gap-1 rounded-full border border-white/15 bg-[#121216]/85 p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-xl">
         {dockItems.map(({ hash: destination, label, icon: Icon }) => {
           const active = (hash === '#citizen-updates' ? '#citizen-warranty' : hash || dockItems[0].hash) === destination;
           return <Link key={destination} to={destination} aria-current={active ? 'location' : undefined}
-            className={cn('flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-bold',
-              active ? 'bg-blue-100 text-blue-900' : 'text-slate-700 hover:bg-slate-100')}>
-            <Icon size={17} className="shrink-0" aria-hidden="true" />{t[label]}
+            className={cn('flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-2 font-mono text-[11px] font-bold uppercase tracking-wide transition-colors',
+              active ? 'bg-[#ff4d2e] text-white shadow-[0_0_16px_rgba(255,77,46,0.45)]' : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white')}>
+            <Icon size={15} className="shrink-0" aria-hidden="true" />{t[label]}
           </Link>;
         })}
       </nav>
 
-      {complaint && <ComplaintModal {...{ language, t, resolveAddress }} onClose={() => setComplaint(false)} onSubmit={submitCapture} />}
-      {camera && <LiveCaptureModal demoMode={providers?.demo_mode === true} device={device} target={camera.target} t={t} onClose={closeCamera} onSubmit={submitCapture} />}
+      {camera && <LiveCaptureModal device={device} target={camera.target} t={t} onClose={closeCamera} onSubmit={submitCapture} />}
     </div>
   );
 }
@@ -313,7 +344,7 @@ function useOfflineReports(session, t, notify, refresh) {
 
   const sync = useCallback(() => {
     if (!navigator.onLine) return;
-    flushReports(session.user, (report) => uploadComplaint(session, report), (error) => error.status === 401 || retryable(error), synced)
+    flushReports(session.user, (report) => requestAccount(session, '/reports', { body: report }), (error) => error.status === 401 || retryable(error), synced)
       .catch(() => setEnabled(false))
       .finally(reload);
   }, [reload, session, synced]);
@@ -333,7 +364,7 @@ function useOfflineReports(session, t, notify, refresh) {
 }
 
 function warmOfflineShell() {
-  if (isAndroidApp || !import.meta.env.PROD || !navigator.serviceWorker) return;
+  if (!import.meta.env.PROD || !navigator.serviceWorker) return;
   let active = true;
   navigator.serviceWorker.register('/citizen-sw.js', { scope: '/citizen' })
     .then(() => navigator.serviceWorker.ready)
@@ -353,9 +384,9 @@ function ProviderHealth({ health, t }) {
   const { agnes, weather, geocoder, payments, wards_loaded } = health.provider_status;
   const connection = health.provider_details?.payment_connection;
   const paymentText = payments === 'simulated' ? t.simulated : connection === 'error' ? t.unavailable : connection === 'live' ? t.testConnected : t.testConfigured;
-  return <details className="max-w-md text-xs text-slate-700">
-    <summary className="w-fit cursor-pointer font-semibold">{t.providers}</summary>
-    <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-xl bg-white/80 p-2.5">
+  return <details className="max-w-md font-mono text-[11px] text-zinc-400">
+    <summary className="w-fit cursor-pointer font-semibold uppercase tracking-wider text-zinc-300">{t.providers}</summary>
+    <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 rounded-xl border border-white/10 bg-[#0b0b0e] p-3 text-zinc-300">
       <dt>Agnes</dt><dd>{t[agnes]}</dd>
       <dt>{t.forecast}</dt><dd>{t[weather]}</dd>
       <dt>{t.streetLookup}</dt><dd>{t[geocoder]}</dd>
