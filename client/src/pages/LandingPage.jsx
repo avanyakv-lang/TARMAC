@@ -39,15 +39,7 @@ export function LandingPage() {
   }, [live]);
 
   async function launch(portal) {
-    if (!portal.login) { navigate(portal.path); return; }
-    setBusy(portal.path);
-    try {
-      const { user } = await portal.login();
-      notify({ title: portal.name + ' opened', message: 'Signed in as ' + user.name, tone: 'success' });
-      navigate(portal.path);
-    } catch (error) {
-      notify({ title: 'Demo sign-in unavailable', message: error.message, tone: 'error' });
-    } finally { setBusy(''); }
+    navigate(portal.path);
   }
 
   const providers = health?.provider_status;

@@ -18,8 +18,8 @@ function loadWards(layer) {
   return wardRequests.get(layer);
 }
 
-export function GovtDashboard() {
-  const [session, setSession] = useState(null);
+export function GovtDashboard({ session: initialSession }) {
+  const [session, setSession] = useState(initialSession ?? null);
   const [authError, setAuthError] = useState('');
   const [data, setData] = useState({ clusters: [], stats: null, health: null, zones: null });
   const [layers, setLayers] = useState({ ward: 'gba', clusters: true, zones: true });
@@ -38,8 +38,12 @@ export function GovtDashboard() {
 
   const authenticate = useCallback(() => {
     setAuthError('');
+    if (initialSession) {
+      setSession(initialSession);
+      return;
+    }
     ensureGovt().then(setSession).catch((failure) => setAuthError(failure.message));
-  }, []);
+  }, [initialSession]);
   useEffect(authenticate, [authenticate]);
 
   const refresh = useCallback(async () => {

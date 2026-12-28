@@ -35,10 +35,10 @@ export function App() {
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[28rem] px-3 pb-12 pt-5">
         <Routes>
           <Route path="/" element={<LandingPage />} />
-          <Route path="/citizen" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Citizen workspace…</p>}><AccountGate role="citizen">{(session) => <CitizenPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
-          <Route path="/citizen/issue/:id" element={<Suspense fallback={<p role="status" className="hardware-tile p-6 font-mono text-xs uppercase tracking-widest text-zinc-400">Opening issue file…</p>}><IssueDetailPage /></Suspense>} />
-          <Route path="/govt" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Government workspace…</p>}><GovtDashboard /></Suspense>} />
-          <Route path="/contractor" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Contractor workspace…</p>}><AccountGate role="contractor">{(session) => <ContractorPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
+          <Route path="/citizen" element={<Suspense fallback={<p role="status" className="hardware-tile p-6 font-mono text-xs uppercase tracking-widest text-zinc-400">Loading Citizen workspace…</p>}><AccountGate role="citizen">{(session) => <CitizenPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
+          <Route path="/citizen/issue/:id" element={<Suspense fallback={<p role="status" className="hardware-tile p-6 font-mono text-xs uppercase tracking-widest text-zinc-400">Opening issue file…</p>}><AccountGate role="citizen">{() => <IssueDetailPage />}</AccountGate></Suspense>} />
+          <Route path="/govt" element={<Suspense fallback={<p role="status" className="hardware-tile p-6 font-mono text-xs uppercase tracking-widest text-zinc-400">Loading Government workspace…</p>}><AccountGate role="govt">{(session) => <GovtDashboard key={session.user.id} session={session} />}</AccountGate></Suspense>} />
+          <Route path="/contractor" element={<Suspense fallback={<p role="status" className="hardware-tile p-6 font-mono text-xs uppercase tracking-widest text-zinc-400">Loading Contractor workspace…</p>}><AccountGate role="contractor">{(session) => <ContractorPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
           <Route path="*" element={<><h1 className="page-title">Page not found</h1><GlowButton to="/" className="mt-5">Back to overview</GlowButton></>} />
         </Routes>
       </main>
