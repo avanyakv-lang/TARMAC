@@ -7,17 +7,10 @@ import { visualHash, distance } from '../server/src/services/deduplicationServic
 const base = 'https://apihub.agnes-ai.com/v1';
 const model = process.env.AGNES_MODEL;
 if (!process.env.AGNES_API_KEY || !model || process.env.AGNES_BASE_URL !== base) throw Error('Check the development profile');
-const neutral = process.argv.includes('--neutral');
-const retry = process.argv.includes('--retry-q45');
+let calls = 0;
 const vision = createVerificationService({
+  fetchImpl: (...args) => { calls++; return fetch(...args); },
   agnesBase: base, agnesModel: model, visionUrl: '', requireAgnes: true, agnesTimeout: 30000, demoMode: true,
-  // Experimental prompt only. Never apply this result to a payment or ledger.
-  fetchImpl: (url, options) => {
-    if (!neutral) return fetch(url,options);
-    const request = JSON.parse(options.body);
-    request.messages.at(-1).content[1].text = 'Inspect the road surface. Distinguish a pothole (visible missing pavement or a cavity) from a level asphalt patch. Dark color alone is insufficient evidence of a hole. Inspect for all allowed defect types. If the surface cannot be assessed, set spam_filtered to true.';
-    return fetch(url,{...options,body:JSON.stringify(request)});
-  },
 });
 const site = { center_lat: 12.9343, center_lng: 77.6275 };
 const capture = (bytes, age = 0) => ({
@@ -38,21 +31,29 @@ for (const photo of ['street','warranty']) {
 for (const sample of samples.filter(s => s.photo === 'warranty' && s.quality !== 45)) {
   samples.push({...sample,mode:'proof'});
 }
-console.log('Model',model,neutral ? 'neutral' : 'current','UTC',new Date().toISOString());
+console.log('Model',model,'normalized','UTC',new Date().toISOString());
+const startAt = Number(process.argv.find(arg => arg.startsWith('--start='))?.split('=')[1] ?? 1);
+if (!Number.isInteger(startAt) || startAt < 1 || startAt > samples.length * 2) throw Error('Invalid first case');
+let index = 0;
 for (let round = 1; round <= 2; round++) {
   for (const {photo,quality,bytes,bits,mode} of (round === 1 ? samples : [...samples].reverse())) {
-    if (neutral && mode !== 'warranty') continue;
-    if (retry && !(round === 2 && quality === 45 && photo === 'warranty' && mode === 'warranty')) continue;
+    if (++index < startAt) continue;
+    const start = calls;
     const row = {round,photo,quality,mode,byteCount:bytes.length,bits};
     try {
       const {verification:v} = mode === 'proof'
         ? await vision.verifyProof(capture(samples[0].bytes,2000),capture(bytes),site)
         : await vision.verifyWarranty(capture(bytes),site);
       if (v.verification_source !== 'agnes-vision') throw Error('Fallback');
-      console.log(JSON.stringify({...row,spam:v.spam_filtered,labels:v.defects_remaining,
+      const expected = photo === 'street' ? ['pothole'] : [];
+      if (v.spam_filtered || JSON.stringify(v.defects_remaining) !== JSON.stringify(expected)) {
+        console.error('Unexpected fixture verdict in case',index);
+        process.exitCode = 1;
+      }
+      console.log(JSON.stringify({...row,calls:calls-start,spam:v.spam_filtered,labels:v.defects_remaining,
         scores:v.yolo_detections.map(d=>[d.label,d.confidence])}));
     } catch (err) {
-      console.log(JSON.stringify({...row,error:err.details?.reason ?? err.name}));
+      console.log(JSON.stringify({...row,calls:calls-start,error:err.details?.reason ?? err.name}));
       process.exitCode = 1;
       if (/HTTP (401|402|403|429)/.test(err.details?.reason)) process.exit(1);
     }

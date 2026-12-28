@@ -1,3 +1,4 @@
+import { inspectionImage, inspectionMessages } from './roadInspection.js';
 import { visionJson } from './agnesVision.js';
 import { visualHash } from './deduplicationService.js';
 import '../config/env.js';
@@ -50,18 +51,26 @@ export function createVerificationService({
 
     if (agnesKey) {
       try {
-        const result = await visionJson({
-          base: agnesBase, key: agnesKey, model: agnesModel, send: fetchImpl, timeout: agnesTimeout,
-          messages: [
-            { role: 'system', content: 'Inspect the actual image for road defects. Return JSON with yolo_detections (normalized xyxy bbox, label, confidence 0–1), spam_filtered (boolean), and defects_remaining (an array of labels). Allowed labels: pothole, alligator_cracking, edge_break, waterlogging. Empty arrays are valid for intact pavement. Flag non-road or unusable images. Never fabricate detections.' },
-            { role: 'user', content: [
-              { type: 'text', text: 'Reply with a single valid JSON object only. No explanation or markdown. Use exactly these keys: "yolo_detections", "spam_filtered", "defects_remaining". Each detection needs numeric bbox coordinates, label and confidence.' },
-              { type: 'text', text: (mode === 'proof' ? 'Inspect the after photo only.' : 'Inspect this road capture.') + (defectType ? ' The reported defect is ' + defectType + '.' : '') },
-              { type: 'image_url', image_url: { url: target.image_data_url } },
-            ] },
-          ],
-        });
-        return inferenceResult(result, 'agnes-vision', target.image.bitmap);
+        const image = inspectionImage(target.image.bitmap);
+        const messages = inspectionMessages(image.url);
+        const deadline = Date.now() + agnesTimeout;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const result = await visionJson({
+              base: agnesBase, key: agnesKey, model: agnesModel, send: fetchImpl,
+              timeout: Math.max(1, deadline - Date.now()), messages,
+            });
+            if (!Array.isArray(result?.defects_remaining) || typeof result.spam_filtered !== 'boolean') {
+              throw new Error('Invalid vision response');
+            }
+            return inferenceResult(result, 'agnes-vision', image);
+          } catch (error) {
+            // Retry only malformed model output. Never retry a valid verdict or an HTTP refusal.
+            const malformed = error instanceof SyntaxError ||
+              ['Invalid vision response','Invalid defect detection','Missing Agnes response'].includes(error.message);
+            if (attempt || !malformed || deadline - Date.now() < 1000) throw error;
+          }
+        }
       } catch (error) {
         if (requireAgnes) {
           const reason = /^Agnes HTTP \d{3}$/.test(error.message) ? error.message : error.name;
