@@ -1,3 +1,4 @@
+import { readOfficialArchive } from './officialArchiveQueries.js';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
@@ -79,6 +80,17 @@ export async function openPostgresStore({ databaseUrl, clock }) {
 
   return {
     mode: 'postgres',
+    async officialArchive(view, filters) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        await client.query("SET LOCAL statement_timeout = '15s'");
+        const result = await readOfficialArchive(client, view, filters);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    },
     transaction: (operation) => run((client) => operation(postgresTransaction(client, clock().toISOString()))),
     close: () => pool.end(),
   };

@@ -1,3 +1,4 @@
+import { OfficialBaseline } from '../components/govt/OfficialBaseline.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Plus, Radio, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/citizenApi.js';
@@ -19,6 +20,7 @@ function loadWards(layer) {
 }
 
 export function GovtDashboard() {
+  const [view, setView] = useState('live');
   const [session, setSession] = useState(null);
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
@@ -202,6 +204,11 @@ export function GovtDashboard() {
     {(error || (authError && health?.demo_mode)) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
       {authError ? 'Government sign-in · ' + authError : error}<GlowButton variant="secondary" onClick={authError ? authenticate : refresh}>Retry</GlowButton>
     </div>}
+    <nav className="flex flex-wrap gap-2" aria-label="Government dashboard views">
+      <GlowButton variant={view === 'live' ? 'primary' : 'secondary'} aria-pressed={view === 'live'} onClick={() => setView('live')}>Live operations</GlowButton>
+      <GlowButton variant={view === 'archive' ? 'primary' : 'secondary'} aria-pressed={view === 'archive'} onClick={() => { setView('archive'); setEditing(false); }}>Official Sahaaya Baseline</GlowButton>
+    </nav>
+    {view === 'archive' ? <OfficialBaseline key={session?.user.id ?? 'signed-out'} session={session} /> : <>
     <OperationsMetrics stats={stats} />
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.48fr)_minmax(0,1fr)]">
       <GlassCard className="space-y-3 overflow-hidden p-4 sm:p-5">
@@ -233,6 +240,7 @@ export function GovtDashboard() {
         <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={allClusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>
+    </>}
     {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}
   </div>;
 }

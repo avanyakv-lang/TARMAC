@@ -62,3 +62,47 @@ The importer updates rows with matching codes, keeps their IDs, and repairs poly
 For production Government sign-in, set `GOVT_ACCOUNT_NAME` and `GOVT_ACCOUNT_PASSWORD` in the provisioning command's local environment and run `node server/scripts/provisionGovernment.js` against the target database. The password is stored as a hash. Officials sign in on `/govt`. Citizen and Contractor public registration cannot create Government accounts.
 
 Android users need an updated APK after the web API is deployed. Build and sync with `npm --prefix client run build:android`.
+<<<<<<< HEAD
+=======
+
+
+## Official Sahaaya historical baseline (government only)
+
+This is a separate, read-only historical reference view at /govt. It never seeds or writes live reports, clusters, tenders or bids. Startup runs only additive archive DDL via the existing schema hash migration; it never opens the CSV. PostgreSQL stores the archive; JSON/memory deployments show an honest empty state.
+
+Source: [Vonter/bbmp-citizen-grievances](https://github.com/Vonter/bbmp-citizen-grievances), sourced from Bengaluru Smart City Limited and Mahiti Kanaja (Sahaaya 2.0). Database license: [ODbL-1.0](https://opendatacommons.org/licenses/odbl/1-0/); individual contents may remain under BBMP copyright. Preserve attribution and original notices. Public use/distribution of an adapted database requires complying with its attribution, share-alike and access obligations; provide the sanitized adaptation or reproducible alterations under ODbL, not private citizen information. The importer is the reproducible transformation recipe. Do not commit the raw archive.
+
+Verified download: https://raw.githubusercontent.com/Vonter/bbmp-citizen-grievances/main/data/citizen-grievances.csv.gz
+
+Inspected blob: 6b9893911baa4c861f1bc16e78e122dbfd997fcf (31,096,385 compressed bytes). Save to server/data/raw/citizen-grievances.csv.gz. That folder, *.csv.gz and *.parquet are ignored; raw files and local officer credentials are explicitly excluded from Vercel function bundles.
+
+Exact headers: Complaint ID; Category; Sub Category; Grievance Date; Zone Name; Ward Name; Grievance Mode; Grievance Status; Staff Remarks; Staff Name; Staff Designation; Rating.
+
+Inspection: 1,316,505 source rows. Default category whitelist selects Road Maintenance(Engg) (190,893), Road Infrastructure (20,119), Major Roads (2): 211,014 source records including 53,844 Potholes rows. These are source category labels: occasional misclassified subcategories are retained, not relabeled. Dry-run nulled 91 invalid dates, skipped zero missing IDs, and withheld or left empty 139,272 remark fields. Approximately 78.1 MiB serialized cleaned data; heuristic allowance with indexes is 235 MiB, not a Neon quota guarantee. Check the Neon storage dashboard before live import; pg_database_size is printed without credentials by the importer. More than 250,000 selected rows is blocked before writes unless the operator explicitly caps with --limit.
+
+From the repository root, with DATABASE_URL configured privately in server/.env or the command environment:
+
+~~~powershell
+node server/scripts/importOfficialGrievances.js --dry-run
+node server/scripts/importOfficialGrievances.js --match-regions
+node server/scripts/importOfficialGrievances.js --limit 100 --match-regions
+~~~
+
+Or: npm --prefix server run import:bbmp -- --match-regions
+
+Flags: --file (relative to current working directory; default resolves from repo root), --categories (comma-separated exact names, case-insensitive), --all-categories, --limit, --batch-size (default 300, maximum 1000), --dry-run, --match-regions. Dry-run works without any database. Live imports first scan for size/category checks, then import atomically with an advisory lock and parameterized upserts. Interruptions roll back the import. Repeat imports update existing complaint IDs; import-run metadata is appended. --limit limits selected records, not raw scanned records. A repeated limited import does not reduce the existing archive. No rows are automatically deleted when the upstream file changes.
+
+Only schema-allowlisted columns are retained. Staff Name and all extra columns (including any future citizen name/contact columns) are dropped. Staff Designation retains only recognized role titles/abbreviations, not names. Free-text remarks are withheld unless they exactly match a small generic work-status allowlist; this deliberately avoids claiming that a phone/email regex removes personal names or home addresses. No source remarks are logged. CSV quoting/newlines are handled by csv-parse with streaming gzip decompression. Missing/invalid dates, dates before 2015 and dates beyond import time plus one day become NULL. Timezone-less source timestamps are interpreted as Asia/Kolkata. Ratings must be integers 1–5. No coordinates are invented. Region matching uses normalized names across active regions and only matches a unique name; it does not treat old BBMP wards as equivalent to newer GBA boundaries.
+
+Govt JWT required on all three GET endpoints (unauthenticated 401, citizen/contractor 403):
+
+- /api/govt/official-baseline: filtered SQL aggregates, import metadata and filter options.
+- /api/govt/official-baseline/records: page, page_size (maximum 50), literal search on complaint ID/ward/safe remarks.
+- /api/govt/official-baseline/ward-compare: historical archive counts versus separately counted live reports/clusters. Archive filters never change the live denominator. Names are a text comparison, not a geographic crosswalk.
+
+Shared filters: zone, ward, sub_category, status, mode, date_from, date_to. Dates are inclusive calendar dates in Asia/Kolkata. NULL dates never enter monthly trends. ReOpen is exact (case-insensitive); pending means Registered, In Progress, ReOpen or Long Term Solution, excluding Rejected/Non Relevant. Ratings average only rated rows. Filter options cover the whole archive. Last import time and row count describe the last successful run (including limited runs), not the complete upstream publication time.
+
+Tests: node scripts/verifyOfficialBaseline.mjs. Integration checks use dev-only @electric-sql/pglite, @electric-sql/pglite-postgis and @electric-sql/pglite-socket; install these outside production dependencies, or set TARMAC_PGLITE_MODULE_ROOT to a directory containing them. The script uses an isolated in-memory PostGIS database and tests real SQL, repeat imports, privacy/date cleaning, all endpoint role guards, and the actual VERCEL=1 adapter with demo/seeding off. It never writes the configured Neon database. Run npm --prefix client run build; on this Windows sandbox the esbuild config loader cannot traverse a protected parent, so use npm --prefix client run build -- --configLoader native. This only changes build invocation, not the deployment config.
+
+The government route is excluded by the existing Android build condition. No Capacitor, Citizen, Contractor or Android source changes are required, and the APK does not need rebuilding for this government-web-only feature. Existing unrelated working-tree changes must be reviewed separately before committing; never git add the entire working tree automatically.
+>>>>>>> 289c6a2 (Feature: Region complaints, media storage, and Sahaaya baseline)

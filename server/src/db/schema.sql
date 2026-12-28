@@ -280,3 +280,21 @@ BEGIN
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS milestones_razorpay_order_idx ON milestones (razorpay_order_id)
   WHERE razorpay_order_id IS NOT NULL;
+
+-- Official Sahaaya historical archive: additive DDL only, never a cold-start import.
+CREATE TABLE IF NOT EXISTS official_grievances_archive (
+ complaint_id text PRIMARY KEY, category text, sub_category text, grievance_date timestamptz,
+ zone_name text, ward_name text, grievance_mode text, grievance_status text, staff_remarks text,
+ staff_designation text, rating smallint CHECK (rating BETWEEN 1 AND 5),
+ matched_region_id integer REFERENCES regions(id) ON DELETE SET NULL,
+ source text NOT NULL DEFAULT 'BSCL / Mahiti Kanaja (Sahaaya 2.0)', imported_at timestamptz NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_oga_ward_cat_status ON official_grievances_archive (ward_name,category,grievance_status);
+CREATE INDEX IF NOT EXISTS idx_oga_date ON official_grievances_archive (grievance_date DESC);
+CREATE INDEX IF NOT EXISTS idx_oga_zone ON official_grievances_archive (zone_name);
+CREATE INDEX IF NOT EXISTS idx_oga_region ON official_grievances_archive (matched_region_id);
+CREATE TABLE IF NOT EXISTS official_archive_imports (
+ id bigserial PRIMARY KEY, source_file text NOT NULL, filter_applied jsonb NOT NULL,
+ rows_parsed bigint NOT NULL, rows_upserted bigint NOT NULL, invalid_dates_nulled bigint NOT NULL,
+ pii_fields_omitted jsonb NOT NULL, imported_at timestamptz NOT NULL DEFAULT NOW()
+);

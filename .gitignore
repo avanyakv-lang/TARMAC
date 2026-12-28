@@ -19,3 +19,11 @@ client/android/.kotlin/
 client/android/app/build/
 *.apk
 *.aab
+
+/server/.officer-credentials.local
+
+/server/data/raw/
+
+*.csv.gz
+
+*.parquet
