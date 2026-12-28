@@ -8,7 +8,7 @@ import { BengaluruMap } from '../components/govt/BengaluruMap.jsx';
 import { CopilotInspector } from '../components/govt/CopilotInspector.jsx';
 import { DigOnceModal } from '../components/govt/DigOnceModal.jsx';
 import { OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
-import { clusterName, ensureGovt, govtRequest } from '../components/govt/govtApi.js';
+import { clusterName, ensureGovt, govtRequest, signInGovernment } from '../components/govt/govtApi.js';
 import '../components/govt/govt.css';
 
 const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED', 'DEMO_RESET']);
@@ -21,6 +21,10 @@ function loadWards(layer) {
 export function GovtDashboard() {
   const [session, setSession] = useState(null);
   const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [region, setRegion] = useState('');
+  const [regions, setRegions] = useState([]);
+  const [regionError, setRegionError] = useState(false);
   const [data, setData] = useState({ clusters: [], stats: null, health: null, zones: null });
   const [layers, setLayers] = useState({ ward: 'gba', clusters: true, zones: true });
   const [wards, setWards] = useState({});
@@ -38,9 +42,20 @@ export function GovtDashboard() {
 
   const authenticate = useCallback(() => {
     setAuthError('');
-    ensureGovt().then(setSession).catch((failure) => setAuthError(failure.message));
-  }, []);
-  useEffect(authenticate, [authenticate]);
+    ensureGovt({ allowDemo: data.health?.demo_mode === true }).then((value) => { if (value) setSession(value); })
+      .catch((failure) => setAuthError(failure.message));
+  }, [data.health?.demo_mode]);
+  useEffect(() => { if (data.health && !session) authenticate(); }, [data.health?.demo_mode, session, authenticate]);
+
+  async function login(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setAuthBusy(true);
+    setAuthError('');
+    try { setSession(await signInGovernment(form.get('name'), form.get('password'))); }
+    catch (failure) { setAuthError(failure.message); }
+    finally { setAuthBusy(false); }
+  }
 
   const refresh = useCallback(async () => {
     const state = requests.current;
@@ -81,7 +96,27 @@ export function GovtDashboard() {
   }, []);
   useEffect(() => { loadBoundary(layers.ward); }, [layers.ward, loadBoundary]);
 
-  const { clusters, stats, health, zones } = data;
+  useEffect(() => {
+    const controller = new AbortController();
+    async function fetchRegions() {
+      const result = [];
+      for (let offset = 0; ; offset += 200) {
+        const page = await api('/regions?limit=200&offset=' + offset, { signal: controller.signal });
+        result.push(...page);
+        if (page.length < 200) break;
+      }
+      if (!controller.signal.aborted) setRegions(result);
+    }
+    fetchRegions().catch(() => { if (!controller.signal.aborted) setRegionError(true); });
+    return () => controller.abort();
+  }, []);
+
+  const { clusters: allClusters, stats, health, zones } = data;
+  const regionOptions = [...new Map([
+    ...allClusters.filter((item) => item.region_id).map((item) => [item.region_id, item.region_name]),
+    ...regions.map((item) => [item.id, item.name]),
+  ]).entries()].sort((a, b) => (a[1] ?? '').localeCompare(b[1] ?? ''));
+  const clusters = allClusters.filter((item) => !region || (region === 'unmapped' ? item.region_id == null : String(item.region_id) === region));
   const queue = clusters.filter(({ status }) => status !== 'closed');
   const listedCluster = clusters.find(({ id }) => id === selected) ?? queue.find(({ priority }) => priority === 'high') ?? queue[0];
   const detailId = listedCluster?.id;
@@ -93,7 +128,7 @@ export function GovtDashboard() {
       .then((value) => { if (!controller.signal.aborted) setDetail({ id: detailId, value }); })
       .catch(() => { if (!controller.signal.aborted) setDetail(null); });
     return () => controller.abort();
-  }, [detailId, clusters]);
+  }, [detailId, allClusters]);
   const overdueCandidate = queue.find(({ status, priority, sla_escalated }) => status === 'pending_review' && priority === 'high' && !sla_escalated);
   const warrantyCandidate = queue.find(({ tender, milestones }) => tender?.status === 'warranty_hold' && milestones?.some((stage) => stage.stage === 'warranty_20' && stage.status === 'locked' && !stage.day50_ready))
     ?? queue.find(({ tender }) => tender?.status === 'warranty_hold');
@@ -152,7 +187,19 @@ export function GovtDashboard() {
         {ready.length > 0 && <p className="mt-2 text-xs font-semibold text-emerald-800">Day-50 check-in open · {ready.map(clusterName).join(', ')}</p>}
       </section>}
     </header>
-    {(error || authError) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+    {!session && health?.demo_mode === false && <GlassCard className="p-4 sm:p-5">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={login}>
+        <label className="grid gap-1 text-sm font-semibold">Government account
+          <input required name="name" autoComplete="username" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-ink dark:border-white/10 dark:bg-slate-900" />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Password
+          <input required name="password" type="password" autoComplete="current-password" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-ink dark:border-white/10 dark:bg-slate-900" />
+        </label>
+        <GlowButton type="submit" loading={authBusy}>Sign in</GlowButton>
+        {authError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{authError}</p>}
+      </form>
+    </GlassCard>}
+    {(error || (authError && health?.demo_mode)) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
       {authError ? 'Government sign-in · ' + authError : error}<GlowButton variant="secondary" onClick={authError ? authenticate : refresh}>Retry</GlowButton>
     </div>}
     <OperationsMetrics stats={stats} />
@@ -161,6 +208,14 @@ export function GovtDashboard() {
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold tracking-tight">Ward activity map</h2>
           <GlowButton variant="secondary" disabled={!session} onClick={() => setEditing(true)}><Plus size={15} aria-hidden="true" /> Add Dig-Once Utility Zone</GlowButton>
         </div>
+        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">Region / Ward
+          <select value={region} onChange={(event) => { setRegion(event.target.value); setSelected(null); setFocus(null); }}
+            className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100">
+            <option value="">All regions</option><option value="unmapped">Unmapped / External</option>
+            {regionOptions.map(([id, name]) => <option key={id} value={String(id)}>{name}</option>)}
+          </select>
+        </label>
+        {regionError && <p role="status" className="text-xs text-slate-600">Some region options could not be loaded.</p>}
         {wardError && <div role="alert" className="flex items-center gap-2 text-sm text-rose-800">{wardError}<GlowButton variant="secondary" onClick={() => loadBoundary(layers.ward)}>Retry</GlowButton></div>}
         {wards[layers.ward] && <p className="text-xs font-semibold text-slate-600" aria-live="polite">{wards[layers.ward].features.length} ward boundaries loaded</p>}
         <BengaluruMap {...{ layers, setLayers, zones, clusters, focus }} wards={wards[layers.ward]} onSelect={selectFromMap} />
@@ -175,7 +230,7 @@ export function GovtDashboard() {
         </ul>
       </GlassCard>
       <div ref={inspector} className="min-w-0 scroll-mt-36 lg:scroll-mt-24">
-        <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={clusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
+        <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={allClusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>
     {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}

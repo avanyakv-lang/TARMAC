@@ -9,6 +9,8 @@ import { isAuditReady, WarrantyAuditCard, warrantyMilestone } from '../component
 import { GlassCard } from '../components/ui/GlassCard.jsx';
 import { GlowButton } from '../components/ui/GlowButton.jsx';
 import { useToast } from '../components/ui/ToastProvider.jsx';
+import { ComplaintModal } from '../components/citizen/ComplaintModal.jsx';
+import { uploadComplaint } from '../components/citizen/complaintPhotos.js';
 import { api, retryable } from '../lib/citizenApi.js';
 import { requestAccount } from '../lib/accountApi.js';
 import { AccountChip } from '../components/auth/AuthWindow.jsx';
@@ -37,6 +39,7 @@ export function CitizenPortal({ session }) {
   const [language, setLanguage] = useState(() => readPreference('language', 'en') === 'kn' ? 'kn' : 'en');
   const [compact, setCompact] = useState(() => !isAndroidApp && readPreference('view', 'wide') === 'mobile');
   const [camera, setCamera] = useState(null);
+  const [complaint, setComplaint] = useState(false);
   const [auditResults, setAuditResults] = useState({});
 
   const [providers, setProviders] = useState(null);
@@ -48,6 +51,7 @@ export function CitizenPortal({ session }) {
     setAuditResults({});
     device.release();
     setCamera(null);
+    setComplaint(false);
   });
   const live = transport !== 'offline';
   const { records, enabled, reload, sync } = useOfflineReports(session, t, notify, refresh);
@@ -90,6 +94,9 @@ export function CitizenPortal({ session }) {
     setCompact(!compact);
   }
 
+  const resolveAddress = useCallback(({ lat, lng }, signal) =>
+    requestAccount(session, '/regions/resolve?lat=' + lat + '&lng=' + lng, { signal }), [session]);
+
   function openCamera(target = null) {
     device.open();
     setCamera({ target });
@@ -112,7 +119,7 @@ export function CitizenPortal({ session }) {
   }
 
   async function submitCapture(report) {
-    if (camera.target) {
+    if (camera?.target) {
       if (!navigator.onLine) throw messageError('auditOffline');
       const result = await requestAccount(session, '/tenders/' + camera.target.tender.id + '/warranty-checkin', { body: { capture: report.capture } })
         .catch((error) => { throw messageError(retryable(error) && !navigator.onLine ? 'auditOffline' : 'auditIssue'); });
@@ -126,10 +133,11 @@ export function CitizenPortal({ session }) {
     if (!navigator.onLine) return saveOffline(report);
     let result;
     try {
-      result = await requestAccount(session, '/reports', { body: report });
+      result = await uploadComplaint(session, report);
     } catch (error) {
       if (retryable(error)) return saveOffline(report);
-      throw messageError(error.status === 422 ? 'locationIssue' : error.status === 401 ? 'sessionIssue' : 'reportIssue');
+      if (error.status === 401) throw messageError('sessionIssue');
+      throw error;
     }
     const title = result.duplicate ? 'alreadyLogged' : result.cluster.report_count > 1 ? 'merged' : 'logged';
     notify({ title: t[title], tone: 'success' });
@@ -174,7 +182,8 @@ export function CitizenPortal({ session }) {
             <h2 className="text-[clamp(1.45rem,3.1vw,2.25rem)] font-extrabold leading-tight tracking-[-0.04em]">{t.reportHeading}</h2>
             <p className="max-w-lg text-sm leading-6 text-slate-700">{t.reportCopy}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <GlowButton onClick={() => openCamera()}><Camera size={17} aria-hidden="true" />{t.openCamera}</GlowButton>
+              <GlowButton onClick={() => setComplaint(true)}><Camera size={17} aria-hidden="true" />{t.reportHeading}</GlowButton>
+              {providers?.demo_mode === true && <GlowButton variant="ghost" onClick={() => openCamera()}>{t.openCamera} · Demo</GlowButton>}
               <GlowButton variant="secondary" to="#citizen-repairs">{t.skipToLedger}<ArrowDown size={15} aria-hidden="true" /></GlowButton>
             </div>
             <div className="flex flex-wrap gap-2 pt-0.5 text-[11px] font-bold">
@@ -195,7 +204,7 @@ export function CitizenPortal({ session }) {
         {blocked.length > 0 && <div role="status" className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
           <p>{t.queueProblem(blocked.length)}</p>
           {blocked.map((item) => <p key={item.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span>{item.expired ? t.expired : t.reportIssue}</span>
+            <span>{item.message || t.reportIssue}</span>
             <button type="button" className="min-h-9 font-bold underline" onClick={() => removeQueuedReport(item.id).then(reload).catch(() => notify({ title: t.queueFailed, tone: 'error' }))}>{t.discard}</button>
           </p>)}
         </div>}
@@ -228,7 +237,8 @@ export function CitizenPortal({ session }) {
         })}
       </nav>
 
-      {camera && <LiveCaptureModal device={device} target={camera.target} t={t} onClose={closeCamera} onSubmit={submitCapture} />}
+      {complaint && <ComplaintModal {...{ language, t, resolveAddress }} onClose={() => setComplaint(false)} onSubmit={submitCapture} />}
+      {camera && <LiveCaptureModal demoMode={providers?.demo_mode === true} device={device} target={camera.target} t={t} onClose={closeCamera} onSubmit={submitCapture} />}
     </div>
   );
 }
@@ -303,7 +313,7 @@ function useOfflineReports(session, t, notify, refresh) {
 
   const sync = useCallback(() => {
     if (!navigator.onLine) return;
-    flushReports(session.user, (report) => requestAccount(session, '/reports', { body: report }), (error) => error.status === 401 || retryable(error), synced)
+    flushReports(session.user, (report) => uploadComplaint(session, report), (error) => error.status === 401 || retryable(error), synced)
       .catch(() => setEnabled(false))
       .finally(reload);
   }, [reload, session, synced]);

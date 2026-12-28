@@ -112,9 +112,10 @@ function postgresTransaction(client, now) {
     },
     async clusterPhotoSummaries() {
       const { rows } = await client.query(
-        "SELECT cluster_id, COUNT(*)::integer AS photo_count, (array_agg("
+        "SELECT cluster_id, SUM(COALESCE(photos.total, 1))::integer AS photo_count, (array_agg("
         + mediaSql("image_data_url", "/api/media/reports/") + " ORDER BY created_at DESC, id DESC))[1] AS thumbnail_url"
-        + " FROM reports WHERE cluster_id IS NOT NULL AND image_data_url <> '' GROUP BY cluster_id",
+        + " FROM reports LEFT JOIN (SELECT report_id, COUNT(*) AS total FROM report_photos GROUP BY report_id) photos ON photos.report_id = reports.id"
+        + " WHERE cluster_id IS NOT NULL AND image_data_url <> '' GROUP BY cluster_id",
       );
       return rows;
     },
@@ -146,13 +147,52 @@ function postgresTransaction(client, now) {
       );
       return presentRow(table, rows[0]);
     },
-    async findNearestCluster(lat, lng, elevation, radius) {
+    regionAt: async (lat, lng) => (await client.query(
+      'SELECT id, code, name, authority, zone_or_corp, city, state, country FROM regions WHERE is_active'
+      + ' AND ST_Contains(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)) ORDER BY ST_Area(geom), id LIMIT 1', [lng, lat],
+    )).rows[0] ?? null,
+    async listRegions(search, limit, offset) {
+      const { rows } = await client.query(`
+        SELECT id, code, name, authority, zone_or_corp, city, state, country,
+          ARRAY[ST_Y(ST_PointOnSurface(geom)), ST_X(ST_PointOnSurface(geom))] AS centroid,
+          ARRAY[ST_XMin(geom), ST_YMin(geom), ST_XMax(geom), ST_YMax(geom)] AS bounds
+        FROM regions WHERE is_active AND ($1 = '' OR strpos(lower(concat_ws(' ', name, code, city, zone_or_corp)), lower($1)) > 0)
+        ORDER BY name, id LIMIT $2 OFFSET $3`, [search, limit, offset]);
+      return rows;
+    },
+    async importRegion(region) {
+      const { geometry, ...properties } = region;
+      await client.query(`
+        INSERT INTO regions (code, name, authority, zone_or_corp, city, state, country, geom)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,
+          ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($8),4326)),3)))
+        ON CONFLICT (code) DO UPDATE SET name=excluded.name, authority=excluded.authority,
+          zone_or_corp=excluded.zone_or_corp, city=excluded.city, state=excluded.state,
+          country=excluded.country, geom=excluded.geom, is_active=true`,
+      [properties.code, properties.name, properties.authority, properties.zone_or_corp,
+        properties.city, properties.state, properties.country, JSON.stringify(geometry)]);
+    },
+    async getGeocode(key) {
+      const { rows } = await client.query('SELECT result FROM geocode_cache WHERE key=$1 AND expires_at > clock_timestamp()', [key]);
+      return rows[0]?.result;
+    },
+    async saveGeocode(key, result, ttl) {
+      await client.query('DELETE FROM geocode_cache WHERE expires_at <= clock_timestamp()');
+      await client.query(`
+        INSERT INTO geocode_cache (key,result,expires_at) VALUES ($1,$2,clock_timestamp() + $3 * interval '1 millisecond')
+        ON CONFLICT (key) DO UPDATE SET result=excluded.result, expires_at=excluded.expires_at`, [key, result, ttl]);
+    },
+    async tryGeocoderLock() {
+      const { rows } = await client.query('SELECT pg_try_advisory_xact_lock($1, $2) AS locked', [lockNamespace, 4]);
+      return rows[0].locked;
+    },
+    async findNearestCluster(lat, lng, elevation, radius, region, defect) {
       const { rows } = await client.query(
         'SELECT ' + projection('clusters') + ' FROM clusters'
-        + " WHERE status <> 'closed' AND elevation_type = $3"
+        + " WHERE status <> 'closed' AND elevation_type = $3 AND ($6::text IS NULL OR (region_id IS NOT DISTINCT FROM $5::integer AND (defect_type = $6 OR defect_type IS NULL)))"
         + ' AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $4, false)'
         + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), id LIMIT 1',
-        [lng, lat, elevation, radius],
+        [lng, lat, elevation, radius, region ?? null, defect ?? null],
       );
       return presentRow('clusters', rows[0]);
     },
@@ -177,15 +217,16 @@ function postgresTransaction(client, now) {
 
 function projection(table, mediaLinks = false) {
   const urls = mediaLinks && mediaPaths[table];
-  const omitted = mediaLinks && table === 'bids' ? new Set(['quotation_file_data', 'quotation_extracted_text', 'quotation_analysis_json']) : null;
+  const omitted = mediaLinks && table === 'bids' ? new Set(['quotation_file_data', 'quotation_object', 'quotation_extracted_text', 'quotation_analysis_json']) : null;
   return Object.keys(fieldsFor(table)).filter((field) => !omitted?.has(field)).map((field) => urls?.[field]
-    ? mediaSql(field, urls[field], field === 'image_data_url' ? '' : proofSide[field]) + ' AS ' + field
+    ? mediaSql(field, urls[field], proofSide[field] ?? '') + ' AS ' + field
     : field).join(', ');
 }
 
 const proofSide = { before_image_url: '/before', after_image_url: '/after', day50_citizen_photo: '/warranty' };
 const mediaPaths = {
-  reports: { image_data_url: '/api/media/reports/' },
+  reports: { image_data_url: '/api/media/reports/', photo_url: '/api/media/reports/' },
+  report_photos: { photo_url: '/api/media/report-photos/' },
   milestones: Object.fromEntries(Object.keys(proofSide).map((field) => [field, '/api/media/milestones/'])),
 };
 

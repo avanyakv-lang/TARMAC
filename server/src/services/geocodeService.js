@@ -1,82 +1,102 @@
 import '../config/env.js';
 
-const userAgent = 'TARMAC-Bengaluru-Civic/1.0';
-const ttlMs = 7 * 86400000;
-const maxCacheSize = 5000;
-const streets = ['road', 'pedestrian', 'residential', 'living_street', 'footway', 'cycleway', 'service', 'path'];
-const neighborhoods = ['neighbourhood', 'quarter', 'suburb', 'city_district', 'borough', 'village'];
-
-function firstAddress(address, keys) {
-  return keys.map((key) => address?.[key]).find((name) => typeof name === 'string' && name.trim())?.trim() ?? null;
-}
+const fallback = Object.freeze({ road_name: null, neighborhood: null, geocode_source: 'fallback', address_status: 'pending' });
+const ttl = 7 * 86400000;
+const gate = 'nominatim:global-gate';
+const defaults = {
+  nominatim: 'https://nominatim.openstreetmap.org/reverse',
+  locationiq: 'https://us1.locationiq.com/v1/reverse',
+  opencage: 'https://api.opencagedata.com/geocode/v1/json',
+};
 
 export function createGeocodeService({
-  baseUrl = process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org',
-  contact = process.env.NOMINATIM_CONTACT?.trim(),
+  store,
+  provider = process.env.GEOCODER_PROVIDER || 'none',
+  baseUrl,
+  apiKey = process.env.GEOCODER_API_KEY,
+  userAgent = process.env.GEOCODER_USER_AGENT,
   fetchImpl = globalThis.fetch,
 } = {}) {
-  const endpoint = new URL('reverse', baseUrl.replace(/\/+$/, '') + '/');
-  const cache = new Map();
+  // Keep explicit endpoint injection compatible with isolated test fixtures.
+  if (baseUrl && provider === 'none') provider = 'nominatim';
+  const endpoint = baseUrl ? new URL('reverse', baseUrl.replace(/\/+$/, '') + '/') : process.env.GEOCODER_BASE_URL || defaults[provider];
+  const identifyingAgent = userAgent?.trim() || (baseUrl ? 'TARMAC-Civic/1.0' : '');
+  const enabled = provider !== 'none' && endpoint && (provider !== 'nominatim'
+    || (identifyingAgent && (!process.env.VERCEL || store?.mode === 'postgres')));
+  const local = new Map();
   const pending = new Map();
-  const fallback = { road_name: null, neighborhood: null, geocode_source: 'fallback' };
-  let queue = Promise.resolve();
-  let nextRequestAt = 0;
   let lastStatus = 'fallback';
+  let localBusy = false;
+  const localTx = {
+    getGeocode(key) { const item = local.get(key); return item?.expires > Date.now() ? item.result : undefined; },
+    saveGeocode(key, result, age) {
+      if (local.size >= 1024) local.delete(local.keys().next().value);
+      local.set(key, { result, expires: Date.now() + age });
+    },
+    tryGeocoderLock() { if (localBusy) return false; localBusy = true; return true; },
+  };
 
-  async function request(lat, lng, key) {
-    const wait = Math.max(0, nextRequestAt - Date.now());
-    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
-    nextRequestAt = Date.now() + 1100;
+  async function request(lat, lng) {
     const url = new URL(endpoint);
-    url.search = new URLSearchParams({ format: 'jsonv2', lat, lon: lng, zoom: '18', addressdetails: '1' });
+    if (provider === 'opencage') url.searchParams.set('q', lat + ',' + lng);
+    else {
+      url.searchParams.set('lat', lat);
+      url.searchParams.set('lon', lng);
+      url.searchParams.set('format', provider === 'nominatim' ? 'jsonv2' : 'json');
+      url.searchParams.set('addressdetails', '1');
+    }
+    if (apiKey && provider !== 'nominatim') url.searchParams.set('key', apiKey);
+    const response = await fetchImpl(url, {
+      headers: { 'User-Agent': identifyingAgent || 'TARMAC-Civic/1.0', Accept: 'application/json' },
+      signal: AbortSignal.timeout(2200), redirect: 'error',
+    });
+    if (!response.ok) return { result: fallback, pause: [429, 503].includes(response.status) ? 60000 : 1100 };
+    const data = await response.json();
+    const feature = provider === 'opencage' ? data.results?.[0] : data;
+    const address = feature?.address ?? feature?.components;
+    if (!address) return { result: fallback };
+    return { result: {
+      road_name: first(address.road, address.pedestrian, address.residential, address.footway, address.path),
+      neighborhood: first(address.neighbourhood, address.neighborhood, address.suburb, address.quarter, address.village),
+      city: first(address.city, address.town, address.municipality, address.city_district, address.county),
+      state: first(address.state, address.region),
+      formatted_address: first(feature.display_name, feature.formatted),
+      geocode_source: 'live', address_status: 'resolved',
+    } };
+  }
+
+  async function lookup(tx, key, lat, lng) {
+    const cached = await tx.getGeocode(key);
+    if (cached) return cached;
+    const restricted = provider === 'nominatim';
+    if (restricted && !await tx.tryGeocoderLock()) return fallback;
     try {
-      const response = await fetchImpl(url, {
-        headers: { 'User-Agent': contact ? userAgent + ' (' + contact + ')' : userAgent, Accept: 'application/json' },
-        signal: AbortSignal.timeout(3500),
-      });
-      if (response.status === 429 || response.status === 503) {
-        const retry = Number(response.headers.get('Retry-After'));
-        nextRequestAt = Math.max(nextRequestAt, Date.now() + Math.min(300000, Math.max(30000, retry * 1000 || 30000)));
-      }
-      if (!response.ok) throw new Error('Nominatim unavailable');
-      const data = await response.json();
-      if (data.error || !data.address) throw new Error('No OSM address');
-      const road = firstAddress(data.address, streets)
-        ?? (data.category === 'highway' && typeof data.name === 'string' ? data.name.trim() || null : null);
-      const neighborhood = firstAddress(data.address, neighborhoods);
-      const result = { road_name: road?.slice(0, 200) ?? null, neighborhood: neighborhood?.slice(0, 160) ?? null, geocode_source: 'live' };
-      lastStatus = 'live';
-      if (cache.size >= maxCacheSize) cache.delete(cache.keys().next().value);
-      cache.set(key, { result, expires: Date.now() + ttlMs });
+      if (restricted && await tx.getGeocode(gate)) return fallback;
+      const { result, pause = 1100 } = await request(lat, lng).catch(() => ({ result: fallback }));
+      if (restricted) await tx.saveGeocode(gate, { blocked: true }, pause);
+      await tx.saveGeocode(key, result, result === fallback ? 30000 : ttl);
       return result;
-    } catch {
-      lastStatus = 'fallback';
-      if (cache.size >= maxCacheSize) cache.delete(cache.keys().next().value);
-      cache.set(key, { result: fallback, expires: Date.now() + 30000 });
-      return fallback;
+    } finally {
+      if (tx === localTx && restricted) localBusy = false;
     }
   }
 
   return {
     status: () => lastStatus,
     reverse(lat, lng) {
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return Promise.resolve(fallback);
-      const key = lat.toFixed(4) + ',' + lng.toFixed(4);
-      const saved = cache.get(key);
-      if (saved?.expires > Date.now()) {
-        cache.delete(key);
-        cache.set(key, saved);
-        return Promise.resolve(saved.result);
-      }
-      if (saved) cache.delete(key);
+      if (!enabled || !Number.isFinite(lat) || !Number.isFinite(lng)) return Promise.resolve(fallback);
+      const key = provider + ':' + lat.toFixed(4) + ',' + lng.toFixed(4);
       if (pending.has(key)) return pending.get(key);
-      if (pending.size >= 3 || nextRequestAt - Date.now() > 3000) return Promise.resolve(fallback);
-
-      const job = queue.then(() => nextRequestAt - Date.now() > 3000 ? fallback : request(lat, lng, key))
+      const run = (tx) => lookup(tx, key, Number(lat.toFixed(4)), Number(lng.toFixed(4)));
+      const task = (store ? store.transaction(run) : run(localTx)).catch(() => fallback)
+        .then((result) => { lastStatus = result.geocode_source; return result; })
         .finally(() => pending.delete(key));
-      queue = job.catch(() => {});
-      pending.set(key, job);
-      return job;
+      pending.set(key, task);
+      return task;
     },
   };
+}
+
+function first(...values) {
+  return values.find((value) => typeof value === 'string' && value.trim())?.trim().replaceAll('\0', '').slice(0, 500) ?? null;
 }

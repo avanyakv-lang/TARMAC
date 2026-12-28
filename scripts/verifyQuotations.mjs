@@ -16,7 +16,7 @@ if (live) {
 }
 Object.assign(process.env, {
   VERCEL: serverless ? '1' : '', DATABASE_URL: databaseUrl, STORAGE_MODE: databaseUrl ? 'postgres' : 'json',
-  DEMO_MODE: 'true', SEED_DEMO_DATA: 'true', JWT_SECRET: 'isolated-quotation-verification-only',
+  DEMO_MODE: 'true', AUTO_SEED_DEMO: 'true', JWT_SECRET: 'isolated-quotation-verification-only',
   RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', ...(!live && { AGNES_API_KEY: '' }),
   MOCK_DB_FILE: randomUUID() + '.json',
 });

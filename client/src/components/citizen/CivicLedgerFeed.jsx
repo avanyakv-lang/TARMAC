@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUp, Camera, Check, CircleAlert, MapPin, Wallet } from 'lucide-react';
-import { priorityLevels, wardNames } from '../../i18n/translations.js';
+import { priorityLevels } from '../../i18n/translations.js';
 import { cn } from '../../lib/cn.js';
 import { GlassCard } from '../ui/GlassCard.jsx';
 import { GlowButton } from '../ui/GlowButton.jsx';
@@ -16,8 +16,8 @@ const priorityTones = {
 export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t, compact }) {
   const [ward, setWard] = useState('');
   const [priority, setPriority] = useState('');
-  const availableWards = [...new Set([...wardNames, ...clusters.map(({ ward_name }) => ward_name).filter(Boolean)])];
-  const visible = clusters.filter((item) => (!ward || item.ward_name === ward || item.neighborhood === ward) && (!priority || item.priority === priority));
+  const availableWards = [...new Set(clusters.map(({ region_name, ward_name }) => region_name || ward_name).filter(Boolean))].sort();
+  const visible = clusters.filter((item) => (!ward || (item.region_name || item.ward_name) === ward || item.neighborhood === ward) && (!priority || item.priority === priority));
 
   return (
     <section id="citizen-repairs" tabIndex={-1} aria-labelledby="citizen-repairs-title" className="space-y-4">

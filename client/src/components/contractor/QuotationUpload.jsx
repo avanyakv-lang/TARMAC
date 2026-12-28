@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { FileUp, X } from 'lucide-react';
-import { jpegDataUrl } from '../../lib/uploadJpeg.js';
 
 const maxBytes = 2_500_000;
 const formats = {
@@ -55,7 +54,7 @@ export function QuotationUpload({ file, notes, disabled, demoMode, onFile, onNot
       const safeName = selected.name.replace(/[\\/\u0000-\u001f\u007f]/g, '_');
       onFile({
         filename: image ? safeName.replace(/\.[^.]+$/, '').slice(0, 155) + '.jpg' : safeName.slice(0, 160),
-        mime: blob.type, data: await jpegDataUrl(blob), size: blob.size,
+        mime: blob.type, blob, size: blob.size,
       });
     } catch (failure) { setError(failure.message || 'Could not read the quotation.'); }
     finally {

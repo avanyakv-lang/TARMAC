@@ -14,7 +14,7 @@ const url = scenario === 'database' ? 'postgresql://private-user:private-passwor
 if (scenario === 'legacy') assert.ok(url, 'Use a disposable PostGIS database with legacy duplicate users.');
 Object.assign(process.env, {
   VERCEL: '1', NODE_ENV: 'production', STORAGE_MODE: 'json', MOCK_DB_FILE: filename,
-  DATABASE_URL: url, DEMO_MODE: String(demo), SEED_DEMO_DATA: String(demo),
+  DATABASE_URL: url, DEMO_MODE: String(demo), AUTO_SEED_DEMO: String(demo),
   JWT_SECRET: scenario === 'auth' ? '' : 'isolated-serverless-fixture-secret-32-bytes',
   AGNES_API_KEY: '', RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '',
 });

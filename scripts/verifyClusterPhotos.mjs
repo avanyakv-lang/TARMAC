@@ -10,7 +10,7 @@ const serverless = process.argv.includes('--serverless');
 if (serverless && !databaseUrl) throw new Error('Set TARMAC_VERIFY_DATABASE_URL to a disposable PostGIS database.');
 Object.assign(process.env, {
   VERCEL: serverless ? '1' : '', STORAGE_MODE: serverless ? 'postgres' : 'json', DATABASE_URL: databaseUrl ?? '',
-  DEMO_MODE: 'true', SEED_DEMO_DATA: 'true', JWT_SECRET: 'tarmac-photo-verification-only',
+  DEMO_MODE: 'true', AUTO_SEED_DEMO: 'true', JWT_SECRET: 'tarmac-photo-verification-only',
   AGNES_API_KEY: '', VISION_API_URL: '', RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '',
 });
 

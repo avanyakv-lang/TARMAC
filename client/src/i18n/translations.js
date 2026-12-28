@@ -3,7 +3,7 @@ const en = {
   title: 'Your streets.', tagline: 'Report road damage, follow repairs, and see where public money goes.',
   mobileView: 'Mobile View', wideView: 'Wide View', dock: 'Citizen navigation',
   home: 'Home', repairs: 'Repairs', warranty: 'Warranty',
-  reportHeading: 'Report a road issue', reportCopy: 'Capture the damage from where you are. Live location and elevation help BBMP group nearby reports.',
+  reportHeading: 'Report a road issue', reportCopy: 'Use GPS or mark the location on a map. Add up to five photos of the road damage.',
   openCamera: 'Open Live Camera', skipToLedger: 'View repair ledger', offlineReady: 'Offline Ready',
   online: 'Live updates', liveSync: 'Live sync', offline: 'Offline', serverUnavailable: 'Reconnecting', queuedCount: (n) => n + ' queued',
   queueProblem: (n) => n + ' queued report(s) need attention.', retry: 'Retry', discard: 'Remove', syncUnavailable: 'Offline storage is unavailable on this device.',
