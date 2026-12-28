@@ -1,87 +1,189 @@
-# TARMAC Civic
+# TARMAC
 
-TARMAC tracks road repairs from a citizen complaint through ward review, competitive bidding, verified repair proof, and warranty escrow. The four workspaces use the Editorial Glass design system and share the same REST API and WebSocket updates.
+**Production-ready civic road-repair ledger for Bengaluru.** TARMAC connects citizen road-damage reporting, spatial deduplication, Greater Bengaluru Authority (GBA) ward mapping, historical Sahaaya 2.0 benchmarking, contractor tendering, AI-assisted engineering briefs, and milestone-based escrow tracking into a single verifiable workflow.
 
-## Quickstart
+* **Live Web App:** https://tarmac-liart.vercel.app
+* **API Health Check:** https://tarmac-liart.vercel.app/api/health
+* **Source Repository:** https://github.com/avanyakv-lang/TARMAC
+* **Backend & Archive Details:** See [`server/README.md`](server/README.md)
 
-Install npm and Node.js 20.19+ on the 20.x line, or Node.js 22.12 or newer. From the repository root:
+---
 
-```sh
-npm install
-cp server/.env.example server/.env
+## Core Features
+
+### Multi-Portal Architecture
+* **Overview Portal (`/`):** Public ledger snapshot and navigation across civic workflows.
+* **Citizen Portal (`/citizen`):** Region-aware complaint submission via GPS, map pin, or manual ward/region selection with multi-photo upload support and citizen-audit verification for warranty release.
+* **Contractor Portal (`/contractor`):** Merit-based KYC onboarding with trust-score gauges, open tender marketplace, live bid simulator, and contractor PDF quotation parsing powered by `unpdf`.
+* **Government Portal (`/govt`, desktop/web only):** Role-protected municipal workspace excluded from the Android build condition. Includes ward-level dashboards, the Audit Dossier, and the Official Sahaaya 2.0 baseline comparison view.
+
+### Duplicate Reduction & Municipal Data
+* **Deduplication & Spatial Clustering:** Combines **SHA-256 photo hashing** with **PostGIS spatial clustering** (production radius: `CLUSTER_RADIUS_M=40`) to merge redundant citizen uploads into consolidated damage clusters.
+* **Official 369 GBA Ward Boundaries:** Stores Bengaluru's **369 Greater Bengaluru Authority (GBA) ward polygons** in PostGIS (`regions` table). Coordinates inside city limits map directly to their official ward (e.g., Central Bengaluru resolves to Ashokanagar); out-of-boundary coordinates resolve cleanly as unmapped.
+* **Official Sahaaya 2.0 Historical Baseline (Government-only):** Imports real archived civic grievances into `official_grievances_archive` with idempotent repeat imports and RBAC-protected read endpoints:
+  * `GET /api/govt/official-baseline`
+  * `GET /api/govt/official-baseline/records`
+  * `GET /api/govt/official-baseline/ward-compare`
+  * Supports shared query filters (`zone`, `ward`, `sub_category`, `status`, `mode`, `date_from`, `date_to`) while safely ignoring internal Vercel rewrite query metadata.
+
+### Accountability, AI Copilot & Automation
+* **Government Audit Dossier:** Consolidates proof trails, quotation comparisons, and verification records for municipal review.
+* **Agnes AI Engineering Copilot:** Generates grounded repair briefs incorporating official rate cards, weather-aware scheduling, and utility-conflict flags.
+* **3-Part Milestone Escrow (`30% / 50% / 20%`):** Tracks staged payouts through simulated Razorpay test mode, with the final warranty slice gated on citizen verification.
+* **Automated Cron Jobs:** Tracks SLA and warranty windows automatically.
+* **Role-Based Access Control (RBAC):** Public Citizen and Contractor registration cannot create Government accounts. Officer accounts are provisioned explicitly with hashed passwords via script, and unauthenticated baseline requests return HTTP `401`.
+
+### Interface & Mobile
+* **Editorial Glass UI:** Dual-theme responsive web interface built with React and Vite.
+* **Android App:** Packaged with **Capacitor** for Android (`client/android/`), targeting citizen and contractor mobile workflows while excluding the desktop-only `/govt` route.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | React, Vite (Editorial Glass dual-theme UI) |
+| **Mobile** | Capacitor (Android APK) |
+| **Backend** | Node.js, Express (Vercel serverless adapter via `api/index.js`) |
+| **Database** | Neon PostgreSQL with PostGIS extension |
+| **Media Storage** | Supabase Storage (S3-compatible API, bucket `tarmac-media`) |
+| **PDF Parsing** | `unpdf` |
+| **AI Copilot** | Agnes AI (rate-card & context-grounded briefs) |
+| **Hosting** | Vercel (Production serverless + static client) |
+
+---
+
+## Production Snapshot (December 2026)
+
+| Metric / Integration | Current Status |
+| :--- | :--- |
+| **GBA Ward Polygons** | `369` wards loaded in PostGIS (`regions`) |
+| **Sahaaya 2.0 Archive** | `211,014` records (`118,370` matched across `360` wards) |
+| **Live Production Ledger** | `17` reports, `5` clusters, `4` tenders, `5` bids |
+| **Database Mode** | `postgres` (Neon PostgreSQL + PostGIS) |
+| **Media Storage** | `supabase_s3` (`tarmac-media` bucket) |
+| **Demo Mode / Seeding** | `DEMO_MODE=false`, `AUTO_SEED_DEMO=false` |
+| **Cluster Radius** | `CLUSTER_RADIUS_M=40` |
+| **Payments / Escrow** | `simulated` (Razorpay test-mode flow) |
+| **Agnes AI Status** | Configured; `/api/health` defaults to `fallback` on cold starts until a brief runs on that instance |
+| **Geocoder** | `fallback` unless optional `GEOCODER_*` variables are configured |
+
+---
+
+## Environment Variables
+
+Configure secrets strictly in **Vercel Environment Variables** or gitignored local env files (such as `server/.env` or a temporary `server/.env.production.local`). Never commit `.env*` files.
+
+### Core & Security
+| Variable | Purpose | Production Value / Notes |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Neon PostgreSQL connection string (PostGIS enabled) | Secret (pooled URL recommended for Vercel) |
+| `JWT_SECRET` | Token signing secret for auth/RBAC | Secret |
+| `STORAGE_MODE` | Active database backend | `postgres` |
+| `DEMO_MODE` | Toggles demo login and demo reset routes | `false` (provision an officer account first) |
+| `AUTO_SEED_DEMO` | Prevents seeding demo records on boot | `false` |
+| `CLUSTER_RADIUS_M` | PostGIS spatial clustering radius in meters | `40` |
+
+### Supabase Storage (S3-Compatible)
+| Variable | Purpose |
+| :--- | :--- |
+| `S3_ENDPOINT` | Supabase S3 endpoint URL |
+| `S3_REGION` | Bucket region |
+| `S3_ACCESS_KEY_ID` | S3 access key (secret) |
+| `S3_SECRET_ACCESS_KEY` | S3 secret key (secret) |
+| `S3_BUCKET_NAME` | Target bucket (`tarmac-media`) |
+| `S3_PUBLIC_BASE_URL` | Public HTTPS base URL for serving uploaded photos |
+| `S3_FORCE_PATH_STYLE` | Set `true` for Supabase S3 compatibility |
+
+### AI Copilot & Optional Providers
+| Variable | Purpose | Notes |
+| :--- | :--- | :--- |
+| `AGNES_API_KEY` | Agnes AI API key (secret) | Required for live briefs |
+| `AGNES_BASE_URL` | Agnes AI endpoint base URL | Required for live briefs |
+| `AGNES_MODEL` | Model identifier for brief generation | Required for live briefs |
+| `GEOCODER_PROVIDER` | Optional external reverse-geocoder provider | Optional (unset falls back cleanly) |
+| `GEOCODER_BASE_URL` | Optional geocoder base URL | Optional |
+| `GEOCODER_API_KEY` | Optional geocoder API key | Optional |
+| `GEOCODER_USER_AGENT` | Optional geocoder user-agent header | Optional |
+
+*(Note: `CRON_SECRET` is not currently referenced by the backend.)*
+
+---
+
+## Local Setup & Common Commands
+
+### 1. Clone and Install Dependencies
+```bash
+git clone [https://github.com/avanyakv-lang/TARMAC.git](https://github.com/avanyakv-lang/TARMAC.git)
+cd TARMAC
 ```
+Install dependencies in the root, `server/`, and `client/` directories as defined in their respective `package.json` files (and copy `server/.env.example` to `server/.env` with your local/dev credentials). Check `package.json`, `server/package.json`, and `client/package.json` for your local `dev`/`start` script names.
 
-In PowerShell, use `Copy-Item server/.env.example server/.env` for the copy. Set the following in `server/.env` for the local judge demo, then run `npm run dev`.
+### 2. Import Municipal Data
+Ensure `DATABASE_URL` points to your target PostgreSQL/PostGIS database before running imports:
 
-```dotenv
-DEMO_MODE=true
-AUTO_SEED_DEMO=true
-STORAGE_MODE=json
+```bash
+# Import official 369 GBA ward polygons
+node server/scripts/importRegions.js
+
+# Import downloaded Official Sahaaya 2.0 archive (from server/data/raw/) and match to wards
+npm --prefix server run import:bbmp -- --match-regions
 ```
+Imports are idempotent—re-running preserves IDs and avoids duplicating archive rows.
 
-Open [TARMAC](http://localhost:5173) and check [API health](http://localhost:5000/api/health). Vite proxies `/api` and `/ws` to the backend. Camera and device location require permission and a secure origin such as localhost or HTTPS.
+### 3. Provision a Government Officer Account
+Always create and verify at least one password-enabled officer account **before** setting `DEMO_MODE=false`.
 
-## Server environment
-
-| Variable | Value or effect |
-| --- | --- |
-| `DEMO_MODE` | `true` enables demo logins, the time-warp controls, and labeled demo capture options. Use `false` for a deployed service. |
-| `AUTO_SEED_DEMO` | `true` creates the Bengaluru fixture data on an unseeded ledger. `false` skips demo seeding. |
-| `STORAGE_MODE` | `json` persists to `server/var/ledger.json`. `postgres` uses `DATABASE_URL` and a PostGIS database. `memory` provides disposable storage for tests. |
-| `DATABASE_URL` | PostgreSQL connection string for `STORAGE_MODE=postgres`. |
-| `MOCK_DB_FILE` | Optional JSON ledger path override. Leave blank for the default path. |
-| `JWT_SECRET` | Set a private secret of at least 32 bytes when demo mode is disabled. |
-| `AGNES_API_KEY` | Enables live Agnes engineering briefs. An empty value uses the deterministic BBMP rate-card fallback. |
-| `AGNES_BASE_URL`, `AGNES_MODEL` | Defaults are `https://apihub.agnes-ai.com/v1` and `agnes-2.5-flash`. |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Set both Test Mode credentials with a `rzp_test_` key ID to create Razorpay test orders. Leave both blank for simulated disbursements through all three escrow stages. |
-| `GEOCODER_PROVIDER`, `GEOCODER_BASE_URL`, `GEOCODER_API_KEY`, `GEOCODER_USER_AGENT` | Optional server-side reverse geocoder. Open-Meteo forecasts are fetched without a key. See the server guide for supported providers. |
-| `VISION_API_URL`, `VISION_API_KEY` | Optional vision service for road defect detection. The local pixel matcher compares before and after photos regardless of the configured vision provider. |
-
-The health panel reports provider status after a request exercises each integration. Razorpay Test Mode creates orders and shows payment pending. See the [server configuration](server/README.md) for database setup and provider details.
-
-## Two-minute judge demo
-
-**Before the timer:** Use the local demo configuration above with both Razorpay keys blank. Open the app, grant camera and location permission if presenting on site, and keep `client/public/images/citizen-street-camera.jpg` and `citizen-warranty-camera.jpg` ready for multipart proof. In **GBA / BBMP Command**, select **Reset Demo Data** and confirm to start with five fresh clusters. Reset is available to government demo accounts with JSON or memory storage and replaces demo ledger edits. Repeat after each evaluation.
-
-| Time | Action |
-| --- | --- |
-| 0:00–0:15 | On `/`, show **Real-World Telemetry**, the 369 GBA and 225 BBMP ward counts, and the seven-step flow. Launch **Citizen PWA** and select **Continue with Demo Account**. |
-| 0:15–0:35 | On `/citizen`, switch **ಕನ್ನಡ** and **EN**. Select **Open Live Camera · Demo** and capture a road report at Koramangala. On a laptop, use **No webcam? Use test frame** and the **Koramangala** demo GPS preset. Submit and point out the 40 m merge. |
-| 0:35–0:55 | On `/govt`, switch **GBA 369 Wards** to **BBMP 225 Wards**. Select **Fast-Forward +49h (SLA Escalation)**, inspect the Koramangala cluster and its Dig-Once conflict, then select **Analyze** and **Human Sign-Off: Approve & Publish Micro-Tender**. |
-| 0:55–1:15 | On `/contractor`, continue with a demo account and switch from **Namma Infra Works** to **Deccan Roadways Pvt Ltd**. Open the new tender, adjust price and duration in **Prepare bid**, then submit. Back on `/govt`, choose **Bids (60/25/15)** and **Award Tender & Release 30% Mobilization**. |
-| 1:15–1:40 | On `/contractor`, open the awarded job’s proof studio. Choose **Upload photos** and **Use job location for demo**. Attach the street-camera file first and the warranty-camera file second. Select **Verify and submit proof**, then drag the comparison. |
-| 1:40–2:00 | On `/govt`, open **Escrow & Proof**, select **Approve Proof & Release 50% Completion**, then **Jump to Day 50 (Warranty Audit)**. On `/citizen`, continue with a demo account and open the new Koramangala audit. Use a live repaired-road capture or the repaired test frame with **Use repair-site demo GPS**. Submit to show the final 20% and the contractor’s new Trust Score. |
-
-## Verification
-
-```sh
-npm run build
-node server/src/db/verifySeed.js
-node server/src/verifyApiFlow.js
-node server/src/verifyProduction.js
-node scripts/verifyDemo.mjs
+**Windows Command Prompt (hidden password prompt using PowerShell):**
+```bat
+powershell -NoProfile -Command "$env:VERCEL='1'; $env:STORAGE_MODE='postgres'; $env:GOVT_ACCOUNT_NAME=Read-Host 'Officer account name'; $p=Read-Host 'Officer password (12-128 characters)' -AsSecureString; $env:GOVT_ACCOUNT_PASSWORD=[System.Net.NetworkCredential]::new('', $p).Password; try { node --env-file=server\.env.production.local server\scripts\provisionGovernment.js } finally { Remove-Item Env:GOVT_ACCOUNT_PASSWORD -ErrorAction SilentlyContinue; $p.Dispose() }"
 ```
+Passwords are stored hashed. Confirm sign-in at `/govt` in a private/incognito window before disabling demo mode.
 
-The browser audit requires Chrome, Node.js 22.12 or newer, and the production build. It uses a temporary JSON ledger, Chrome video/GPS fixtures, and simulated escrow. It exercises live OpenStreetMap and Open-Meteo by default. Use `CHROME_BIN` for a custom Chrome path, `TARMAC_QA_SCREENSHOTS` for optional screenshots, or `TARMAC_QA_OFFLINE=1` to verify the fallback paths without those two services.
+### 4. Build Frontend & Android App
+```bash
+# Standard Vite production web build
+npm --prefix client run build
 
+# Windows fallback if esbuild hits a protected parent directory error
+npm --prefix client run build -- --configLoader native
 
-## Deploy on Vercel with Neon
+# Build web assets and sync into Capacitor Android project
+npm --prefix client run build:android
+```
+Note: Pure backend or government-only web updates do not require rebuilding the Android APK.
 
-Import this repository as one Vercel project with the **repository root** as its Root Directory. The checked-in `vercel.json` builds the Vite client into `client/dist`, routes `/api/*` to Express, and serves the SPA for direct visits to its portal routes.
+### 5. Run Verification & Tests
+```bash
+# Isolated PostGIS, SQL, repeat-import, RBAC, rewrite-query-param, and VERCEL=1 adapter tests
+node scripts/verifyOfficialBaseline.mjs
+```
+Uses an in-memory `@electric-sql/pglite` + PostGIS instance and does not write to your configured Neon database.
 
-Configure these values in the Vercel project environment:
+---
 
-| Variable | Vercel configuration |
-| --- | --- |
-| `DATABASE_URL` | The Neon pooled PostgreSQL connection string. Use a database role permitted to create PostGIS and the TARMAC schema on the first invocation. |
-| `JWT_SECRET` | A stable, private secret of at least 32 bytes shared by all function instances. |
-| `DEMO_MODE` and `AUTO_SEED_DEMO` | Set both to `true` for a judge demo. Set both to `false` for a deployment with provisioned accounts. |
-| Provider variables | Set any Agnes, vision, or Razorpay variables needed for the deployment in Vercel. |
+## Deployment Checklist (Vercel)
 
-In Vercel, `DATABASE_URL` selects PostgreSQL and takes precedence over an inherited JSON mode. JSON mode without a database uses ephemeral, per-instance memory and reports that mode in `/api/health`. A local `server/.env` is used by `npm run dev`. An explicit local `STORAGE_MODE=json` keeps the existing JSON ledger.
+1. Push tested backend/frontend changes to `main` (never stage `.env*`, raw archive files, keystores, or local IDE folders).
+2. Confirm all required Production environment variables are set in Vercel.
+3. Verify at least one password-enabled `govt` account exists before setting `DEMO_MODE=false` and `AUTO_SEED_DEMO=false`.
+4. Trigger a fresh **Redeploy** whenever Vercel environment variables change (existing deployments retain old env values).
+5. Verify live health and RBAC:
+   * `GET /api/health` returns HTTP `200`, `"status": "ok"`, `"demo_mode": false`, `"storage_mode": "postgres"`, and `"media_storage": "supabase_s3"`.
+   * Unauthenticated `GET /api/govt/official-baseline` returns HTTP `401`.
+   * Authenticated `/govt` loads the `369` GBA wards and Official Sahaaya Baseline records.
+   * Test uploading one real photo via `/citizen`, confirm it appears in Supabase's `tarmac-media` bucket, and verify it renders inside `/govt`.
+6. Delete any temporary `server/.env.production.local` file from disk once production maintenance finishes.
 
-The Vercel UI shows **Live sync** and polls active views every five seconds. Local development continues to use `/ws` for immediate updates. In serverless mode, image links keep photos out of bulk ledger responses, and the browser compresses new captures and proof photos before uploading them.
+---
 
-Run `node scripts/verifyVercel.mjs` to exercise the adapter locally with `VERCEL=1` and a disposable in-memory ledger.
+## Security & Repo Hygiene
+* Keep `.env`, `.env.*`, `server/data/raw/`, `*.csv.gz`, `*.parquet`, `*.apk`, `*.jks`, and `*.keystore` gitignored and out of commits.
+* Never print or commit `DATABASE_URL`, `JWT_SECRET`, `S3_*` credentials, `AGNES_API_KEY`, or officer passwords.
+* Prefer explicit `git add -- <file>` over `git add .` when local IDE files are present.
 
-Citizen and contractor portals accept real accounts via **Create Account** and name-and-password **Sign In**. **Continue with Demo Account** is shown in demo mode. The local demo reset is disabled once the ledger contains real accounts. The account API smoke test is in scripts/verifyAccounts.mjs. Add --serverless when running it with Node to exercise the Vercel adapter.
+---
+
+## License & Status
+Built for civic infrastructure transparency and municipal road-repair accountability in Bengaluru. Real municipal fund transfers are not active yet (escrow payouts currently run in simulated test mode).
