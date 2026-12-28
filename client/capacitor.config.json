@@ -1,0 +1,8 @@
+{
+  "appId": "com.tarmac.civic",
+  "appName": "TARMAC Civic",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

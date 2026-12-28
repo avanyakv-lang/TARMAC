@@ -7,6 +7,11 @@ export class ApiError extends Error {
 }
 
 export const retryable = (error) => !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, '');
+
+export function apiUrl(path) {
+  return (apiBaseUrl ?? '') + '/api' + path;
+}
 
 export async function api(path, { body, token, signal, method, timeout = 12000 } = {}) {
   const controller = new AbortController();
@@ -16,7 +21,7 @@ export async function api(path, { body, token, signal, method, timeout = 12000 }
   const limit = setTimeout(cancel, timeout);
   const multipart = body instanceof FormData;
   try {
-    const response = await fetch('/api' + path, {
+    const response = await fetch(apiUrl(path), {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: {
         ...((body === undefined || multipart) ? {} : { 'Content-Type': 'application/json' }),

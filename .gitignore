@@ -3,8 +3,15 @@ dist/
 .env
 .env.*
 !.env.example
+!client/.env.android.example
 *.log
 node_modules/
 .env
 client/dist/
+/client/android/.gradle/
+/client/android/app/build/
+*.apk
+*.aab
+*.jks
+*.keystore
 /server/var/

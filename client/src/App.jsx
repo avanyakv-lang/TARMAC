@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { Route, Routes, useLocation } from 'react-router-dom';
+import { App as NativeApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { GlowButton } from './components/ui/GlowButton.jsx';
 import { TopNav } from './components/ui/TopNav.jsx';
 import { AccountGate } from './components/auth/AuthWindow.jsx';
@@ -17,6 +19,29 @@ const IssueDetailPage = lazy(() => import('./pages/IssueDetailPage.jsx').then(({
 export function App() {
   const { pathname, hash } = useLocation();
   const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    let active = true;
+    let listener;
+    NativeApp.addListener('backButton', ({ canGoBack }) => {
+      const dialog = document.querySelector('dialog[open]');
+      if (dialog) {
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      } else if (canGoBack) {
+        window.history.back();
+      } else {
+        NativeApp.exitApp().catch((error) => console.error('Android could not exit the app:', error));
+      }
+    }).then((handle) => {
+      if (active) listener = handle;
+      else handle.remove().catch((error) => console.error('Android back-button listener could not be removed:', error));
+    }).catch((error) => console.error('Android back-button listener could not be registered:', error));
+    return () => {
+      active = false;
+      listener?.remove().catch((error) => console.error('Android back-button listener could not be removed:', error));
+    };
+  }, []);
 
   useEffect(() => {
     if (hash) {

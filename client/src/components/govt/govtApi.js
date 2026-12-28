@@ -45,9 +45,11 @@ export function ensureGovt({ force = false } = {}) {
   return pending;
 }
 
-export async function govtRequest(path, body = {}, method = 'POST', { timeout } = {}) {
+export async function govtRequest(path, body = {}, method = 'POST', { timeout, signal } = {}) {
   const session = await ensureGovt();
-  const send = ({ token }) => api(path, { token, body: method === 'DELETE' || method === 'GET' ? undefined : body, method, timeout });
+  const send = ({ token }) => api(path, {
+    token, body: method === 'DELETE' || method === 'GET' ? undefined : body, method, timeout, signal,
+  });
   try { return await send(session); }
   catch (error) {
     if (error.status !== 401) throw error;

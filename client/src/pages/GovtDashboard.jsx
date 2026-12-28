@@ -7,7 +7,7 @@ import { GlowButton } from '../components/ui/GlowButton.jsx';
 import { BengaluruMap } from '../components/govt/BengaluruMap.jsx';
 import { CopilotInspector } from '../components/govt/CopilotInspector.jsx';
 import { DigOnceModal } from '../components/govt/DigOnceModal.jsx';
-import { OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
+import { IntakeDedupImpact, OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
 import { clusterName, ensureGovt, govtRequest } from '../components/govt/govtApi.js';
 import '../components/govt/govt.css';
 
@@ -33,6 +33,8 @@ export function GovtDashboard({ session: initialSession }) {
   const [wardError, setWardError] = useState('');
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
+  const [wardFilter, setWardFilter] = useState('all');
+  const [metricsError, setMetricsError] = useState('');
   const requests = useRef({});
   const inspector = useRef(null);
 
@@ -60,6 +62,24 @@ export function GovtDashboard({ session: initialSession }) {
     }));
     setError(results.some(({ status }) => status === 'rejected') ? 'Some live data could not be refreshed.' : '');
   }, []);
+  const refreshMetrics = useCallback(async () => {
+    const state = requests.current;
+    state.metricsController?.abort();
+    const controller = new AbortController();
+    state.metricsController = controller;
+    if (!session?.token) return;
+    try {
+      const metrics = await govtRequest('/govt/metrics?ward=' + encodeURIComponent(wardFilter),
+        undefined, 'GET', { signal: controller.signal });
+      if (!controller.signal.aborted) {
+        setData((previous) => ({ ...previous, metrics }));
+        setMetricsError('');
+      }
+    } catch {
+      if (!controller.signal.aborted) setMetricsError('Government intake metrics could not be loaded.');
+    }
+  }, [session?.token, wardFilter]);
+  useEffect(() => { refreshMetrics(); }, [refreshMetrics]);
   const transport = useCivicSocket({ onConnect: refresh, onEvent: ({ type }) => {
     if (!refreshEvents.has(type)) return;
     if (type === 'DEMO_RESET') {
@@ -71,11 +91,12 @@ export function GovtDashboard({ session: initialSession }) {
     }
     clearTimeout(requests.current.timer);
     requests.current.timer = setTimeout(refresh, 160);
+    refreshMetrics();
   } });
   useEffect(() => {
     refresh();
     const state = requests.current;
-    return () => { state.controller?.abort(); clearTimeout(state.timer); };
+    return () => { state.controller?.abort(); state.metricsController?.abort(); clearTimeout(state.timer); };
   }, [refresh]);
   const loadBoundary = useCallback((layer) => {
     setWardError('');
@@ -85,7 +106,7 @@ export function GovtDashboard({ session: initialSession }) {
   }, []);
   useEffect(() => { loadBoundary(layers.ward); }, [layers.ward, loadBoundary]);
 
-  const { clusters, stats, health, zones } = data;
+  const { clusters, stats, health, zones, metrics } = data;
   const queue = clusters.filter(({ status }) => status !== 'closed');
   const listedCluster = clusters.find(({ id }) => id === selected) ?? queue.find(({ priority }) => priority === 'high') ?? queue[0];
   const detailId = listedCluster?.id;
@@ -167,6 +188,8 @@ export function GovtDashboard({ session: initialSession }) {
     {(error || authError) && <div role="alert" className="hardware-tile flex flex-wrap items-center gap-3 border-amber-400/35 p-3 font-mono text-xs text-amber-200">
       {authError ? 'Government sign-in · ' + authError : error}<GlowButton variant="secondary" onClick={authError ? authenticate : refresh}>Retry</GlowButton>
     </div>}
+    <IntakeDedupImpact metrics={metrics} ward={wardFilter} onWardChange={setWardFilter} />
+    {metricsError && <p role="alert" className="hardware-tile p-3 font-mono text-xs text-amber-200">{metricsError}</p>}
     <OperationsMetrics stats={stats} />
     <div className="grid items-start gap-4">
       <GlassCard className="space-y-3 overflow-hidden p-4">

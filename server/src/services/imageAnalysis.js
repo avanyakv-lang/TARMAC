@@ -106,7 +106,7 @@ function imageDimensions(data, type) {
 function cameraSceneHeight({ width, height, data }) {
   // Match the 4:3 citizen capture layout. The watermark has an uninterrupted ink
   // margin on both sides even where the GPS text changes or crosses a scanline.
-  if (width < 480 || width > 1280 || Math.abs(width * 3 / 4 - height) > 1) return height;
+  if (width < 480 || width > 1600 || Math.abs(width * 3 / 4 - height) > 1) return height;
   const band = Math.round(width * 0.026) * 2 + Math.round(width * 0.025) * 3.7;
   const top = Math.floor(height - band);
   const ink = (x, y) => {

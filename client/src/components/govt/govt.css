@@ -34,3 +34,20 @@
   0% { outline: 2px solid var(--pin); outline-offset: 1px; }
   75%, 100% { outline: 2px solid transparent; outline-offset: 9px; }
 }
+.audit-dossier { color: #0f172a; }
+
+@media print {
+  @page { margin: 12mm; }
+  body * { visibility: hidden !important; }
+  .audit-dossier, .audit-dossier * { visibility: visible !important; }
+  .audit-dossier {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+  }
+  .audit-dossier-actions { display: none !important; }
+}

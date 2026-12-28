@@ -55,6 +55,11 @@ CREATE TABLE IF NOT EXISTS reports (
   bearing double precision CHECK (bearing >= 0 AND bearing < 360),
   elevation_type text NOT NULL DEFAULT 'ground' CHECK (elevation_type IN ('ground', 'flyover', 'underpass')),
   image_data_url text,
+  image_hash text,
+  capture_source text,
+  accuracy_m double precision,
+  captured_at timestamptz,
+  verification_json jsonb,
   defect_type text NOT NULL CHECK (defect_type IN ('pothole', 'alligator_cracking', 'edge_break', 'waterlogging')),
   severity text NOT NULL CHECK (severity IN ('high', 'medium', 'low')),
   estimated_area_m2 numeric(14,2) NOT NULL CHECK (estimated_area_m2 >= 0),
@@ -82,6 +87,10 @@ CREATE TABLE IF NOT EXISTS tenders (
     CHECK (status IN ('open', 'awarded', 'proof_submitted', 'warranty_hold', 'completed')),
   winning_bid_id uuid,
   contractor_id uuid REFERENCES users(id),
+  approval_reason text,
+  approval_officer_id uuid REFERENCES users(id),
+  award_reason text,
+  award_officer_id uuid REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -134,6 +143,8 @@ CREATE TABLE IF NOT EXISTS milestones (
   day50_ready boolean NOT NULL DEFAULT false,
   day50_citizen_photo text,
   day50_verified boolean NOT NULL DEFAULT false,
+  approval_reason text,
+  approval_officer_id uuid REFERENCES users(id),
   released_at timestamptz,
   UNIQUE (tender_id, stage)
 );
@@ -165,6 +176,23 @@ CREATE INDEX IF NOT EXISTS dig_once_zones_geom_gist ON dig_once_zones USING gist
 
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS user_name text;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS watermark_hash text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS image_hash text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS capture_source text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS accuracy_m double precision;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS captured_at timestamptz;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS verification_json jsonb;
+CREATE INDEX IF NOT EXISTS reports_image_hash_idx ON reports (image_hash) WHERE image_hash IS NOT NULL;
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS submission_count integer NOT NULL DEFAULT 0;
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS duplicate_photo_count integer NOT NULL DEFAULT 0;
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS exact_photo_duplicate_count integer NOT NULL DEFAULT 0;
+ALTER TABLE clusters ADD COLUMN IF NOT EXISTS near_photo_duplicate_count integer NOT NULL DEFAULT 0;
+UPDATE clusters SET submission_count = report_count WHERE submission_count = 0 AND report_count > 0;
+ALTER TABLE tenders ADD COLUMN IF NOT EXISTS approval_reason text;
+ALTER TABLE tenders ADD COLUMN IF NOT EXISTS approval_officer_id uuid REFERENCES users(id);
+ALTER TABLE tenders ADD COLUMN IF NOT EXISTS award_reason text;
+ALTER TABLE tenders ADD COLUMN IF NOT EXISTS award_officer_id uuid REFERENCES users(id);
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS approval_reason text;
+ALTER TABLE milestones ADD COLUMN IF NOT EXISTS approval_officer_id uuid REFERENCES users(id);
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_filename text;
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_mime_type text;
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_file_data text;

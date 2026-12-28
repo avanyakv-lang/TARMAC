@@ -54,7 +54,7 @@ function socketFailed() {
 
 function openSocket() {
   if (!observers.size || !navigator.onLine || socket) return;
-  const url = new URL('/ws', window.location.href);
+  const url = new URL('/ws', import.meta.env.VITE_API_BASE_URL || window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   let current;
   try { current = new WebSocket(url); }

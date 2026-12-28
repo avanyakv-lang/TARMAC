@@ -115,10 +115,26 @@
 .dark .topnav-glass[data-scrolled='true'] .topnav-glass-base {
   background: linear-gradient(
     180deg,
-    rgb(20 20 24 / 0.78) 0%,
-    rgb(13 13 16 / 0.62) 55%,
-    rgb(16 16 20 / 0.7) 100%
+    rgb(24 24 28 / 0.8) 0%,
+    rgb(12 12 15 / 0.64) 55%,
+    rgb(20 20 24 / 0.72) 100%
   );
+  -webkit-backdrop-filter: blur(30px) saturate(2.2) brightness(1.08);
+  backdrop-filter: blur(30px) saturate(2.2) brightness(1.08);
+}
+
+.dark .topnav-glass[data-scrolled='true'] .topnav-glass-edges {
+  background: linear-gradient(
+    90deg,
+    rgb(255 255 255 / 0.22) 0%,
+    rgb(255 255 255 / 0.08) 12%,
+    transparent 30%,
+    transparent 70%,
+    rgb(255 255 255 / 0.08) 88%,
+    rgb(255 255 255 / 0.22) 100%
+  );
+  -webkit-backdrop-filter: blur(48px) saturate(2.5) brightness(1.14);
+  backdrop-filter: blur(48px) saturate(2.5) brightness(1.14);
 }
 
 .dark .topnav-glass-edges {

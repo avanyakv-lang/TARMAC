@@ -7,9 +7,10 @@ const roles = ['citizen', 'govt', 'contractor'];
 const demoSecret = 'tarmac_dev_secret';
 
 function publicProfile(user) {
-  const { password_hash, email, ...profile } = user;
+  const { password_hash, ...profile } = user;
+  const { email } = profile;
   const demo = !password_hash && email.endsWith('@demo.tarmac.test');
-  return { ...profile, demo, ...(demo ? { email } : {}) };
+  return { ...profile, demo };
 }
 
 export function createAuth(store, { demoMode, secret = process.env.JWT_SECRET || (demoMode ? demoSecret : '') }) {

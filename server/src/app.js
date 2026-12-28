@@ -19,7 +19,12 @@ import { createVerificationService } from './services/verificationService.js';
 import { HttpError, errorResponse } from './utils/http.js';
 import { attachSocketServer } from './ws/socketServer.js';
 
-const localOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4173', 'http://127.0.0.1:4173'];
+const localOrigins = [
+  'http://localhost:5173', 'http://127.0.0.1:5173',
+  'http://localhost:5174', 'http://127.0.0.1:5174',
+  'http://localhost:4173', 'http://127.0.0.1:4173',
+];
+const nativeOrigins = ['https://localhost', 'capacitor://localhost'];
 
 export let app;
 let initialization;
@@ -61,7 +66,8 @@ export async function createApiServer({
 
     const app = express();
     const server = serverless ? null : createServer(app);
-    const origins = process.env.CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? localOrigins;
+    const configuredOrigins = process.env.CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? localOrigins;
+    const origins = [...new Set([...configuredOrigins, ...nativeOrigins])];
     const sockets = server && attachSocketServer(server, { origins });
     const broadcast = sockets?.broadcast ?? (() => {});
     const agnes = createAgnesService({ clock, ...agnesOptions });

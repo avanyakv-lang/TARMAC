@@ -1,6 +1,6 @@
-export const maxUploadImageEdge = 1280;
+export const maxUploadImageEdge = 1600;
 const maxJpegBytes = 1350000;
-const jpegQuality = 0.78;
+const jpegQuality = 0.8;
 
 // Two JPEGs expanded to base64 still leave room for proof metadata within 4.5 MB.
 export async function encodeUploadJpeg(canvas) {

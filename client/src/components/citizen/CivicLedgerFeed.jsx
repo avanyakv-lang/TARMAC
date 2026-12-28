@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { priorityLevels, wardNames } from '../../i18n/translations.js';
 import { cn } from '../../lib/cn.js';
@@ -27,8 +27,10 @@ function fileCode(id) {
 export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t }) {
   const [ward, setWard] = useState('');
   const [priority, setPriority] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const availableWards = [...new Set([...wardNames, ...clusters.map(({ ward_name }) => ward_name).filter(Boolean)])];
   const visible = clusters.filter((item) => (!ward || item.ward_name === ward || item.neighborhood === ward) && (!priority || item.priority === priority));
+  const activeFilterCount = (ward ? 1 : 0) + (priority ? 1 : 0);
 
   return (
     <section id="citizen-repairs" tabIndex={-1} aria-labelledby="citizen-repairs-title" className="space-y-4">
@@ -48,11 +50,47 @@ export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t }) {
         </span>
       </div>
 
-      <div className="hardware-tile space-y-3 p-3.5" aria-label={t.filters}>
-        <FilterRow title={t.ward} selected={ward} onSelect={setWard} options={availableWards.map((name) => [name, t.wards[name] ?? name])} t={t} />
-        <div className="border-t border-white/[0.06] pt-2.5">
-          <FilterRow title={t.priority} selected={priority} onSelect={setPriority} options={priorityLevels.map((level) => [level, t.status[level]])} t={t} />
-        </div>
+      <div className="hardware-tile overflow-hidden" aria-label={t.filters}>
+        <button
+          type="button"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((open) => !open)}
+          className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-200 transition hover:bg-white/[0.04]"
+        >
+          <span className="flex items-center gap-2">
+            <SlidersHorizontal size={13} className="text-[#ff4d2e]" aria-hidden="true" />
+            {t.filters}
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-[#ff4d2e] px-1.5 py-0.5 text-[9px] text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </span>
+          <span className="flex items-center gap-2 text-zinc-400">
+            <span className="max-w-36 truncate text-[9px]">
+              {ward || t.all} · {priority ? t.status[priority] : t.all}
+            </span>
+            <ChevronDown size={14} className={cn('transition-transform duration-200', filtersOpen && 'rotate-180')} aria-hidden="true" />
+          </span>
+        </button>
+        <AnimatePresence initial={false}>
+          {filtersOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="overflow-hidden border-t border-white/[0.06]"
+            >
+              <div className="space-y-3 p-3.5">
+                <FilterRow title={t.ward} selected={ward} onSelect={setWard} options={availableWards.map((name) => [name, t.wards[name] ?? name])} t={t} />
+                <div className="border-t border-white/[0.06] pt-2.5">
+                  <FilterRow title={t.priority} selected={priority} onSelect={setPriority} options={priorityLevels.map((level) => [level, t.status[level]])} t={t} />
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {failed && (

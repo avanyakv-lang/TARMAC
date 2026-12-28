@@ -29,6 +29,10 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
     const severity = choice(body.severity, 'severity', ['low', 'medium', 'high']);
     const elevation = choice(body.elevation_type ?? 'ground', 'elevation_type', ['ground', 'flyover', 'underpass']);
     const bearing = body.bearing === undefined ? undefined : number(body.bearing, 'bearing', { max: 359.99999999999994 });
+    const targetClusterId = body.target_cluster_id === undefined ? undefined : recordId(body.target_cluster_id, 'Target cluster ID');
+    const forceNewCluster = body.force_new_cluster ?? false;
+    requireThat(typeof forceNewCluster === 'boolean', 400, 'force_new_cluster must be boolean');
+    requireThat(!(targetClusterId && forceNewCluster), 400, 'Choose an existing issue or a different issue, not both');
     requireThat(body.road_name === undefined || typeof body.road_name === 'string'
       && body.road_name.trim().length > 0 && body.road_name.length <= 140 && !/[\x00-\x1f]/.test(body.road_name), 400, 'road_name is invalid');
 
@@ -36,22 +40,30 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
     const { capture, verification } = await vision.verifyCitizen(body.capture ?? body, body.defect_type, { offlineQueued: body.offline_queued });
     requireThat(!verification.spam_filtered && verification.defects_remaining.includes(body.defect_type),
       422, 'Image failed road-defect verification', verification);
+    const captureSource = choice(capture.capture_source ?? (capture.simulated ? 'simulation' : 'camera'),
+      'capture_source', ['camera', 'simulation', 'upload']);
     const location = capture.simulated ? { geocode_source: 'fallback' } : await geocoder.reverse(capture.lat, capture.lng);
     const result = await submitReport(store, {
       id, user_id: req.user.id, user_name: req.user.name, lat: capture.lat, lng: capture.lng, bearing,
       elevation_type: elevation, image_data_url: capture.image_data_url, watermark_hash: capture.watermark_hash,
+      image_hash: capture.hash, capture_source: captureSource,
+      accuracy_m: capture.accuracy_m, captured_at: capture.captured_at, verification_json: verification,
+      target_cluster_id: targetClusterId, force_new_cluster: forceNewCluster,
       defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea,
       road_name: location.road_name ?? (demoMode ? body.road_name?.trim() : undefined),
       neighborhood: location.neighborhood, geocode_source: location.geocode_source,
     });
-    if (!result.duplicate) {
+    if (!result.duplicate && !result.photo_duplicate) {
       broadcast('REPORT_CREATED', { report_id: result.report.id, cluster_id: result.cluster.id, ward_name: result.report.ward_name });
+    }
+    if (!result.duplicate) {
       broadcast('CLUSTER_UPDATED', {
         cluster_id: result.cluster.id, status: result.cluster.status, report_count: result.cluster.report_count,
+        submission_count: result.cluster.submission_count, duplicate_photo_count: result.cluster.duplicate_photo_count,
         priority: result.cluster.priority, corridor_escalated: result.cluster.corridor_escalated,
       });
     }
-    res.status(result.duplicate ? 200 : 201).json({ ...result, verification });
+    res.status(result.duplicate || result.photo_duplicate ? 200 : 201).json({ ...result, verification });
   });
 
   router.post('/clusters/:id/analyze', govt, async (req, res) => {
@@ -77,9 +89,10 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
   router.post('/clusters/:id/approve-tender', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Cluster ID');
     const scope = req.body?.repair_scope;
+    const reason = officerReason(req.body?.reason);
     requireThat(scope === undefined || (typeof scope === 'string' && scope.trim().length > 0
       && scope.length <= 4000 && !scope.includes('\u0000')), 400, 'Repair scope must contain 1–4000 characters');
-    const result = await mutate((tx) => approveTender(tx, id, scope?.trim()));
+    const result = await mutate((tx) => approveTender(tx, id, scope?.trim(), reason, req.user.id));
     if (!result.duplicate) broadcast('TENDER_APPROVED', { tender_id: result.tender.id, cluster_id: id, status: result.tender.status });
     res.status(result.duplicate ? 200 : 201).json(result);
   });
@@ -102,7 +115,8 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
   router.post('/tenders/:id/award', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
     const body = payload(req.body);
-    const result = await mutate((tx) => awardTender(tx, id, recordId(body.bid_id, 'Bid ID'), escrow));
+    const reason = officerReason(body.reason);
+    const result = await mutate((tx) => awardTender(tx, id, recordId(body.bid_id, 'Bid ID'), escrow, reason, req.user.id));
     if (!result.duplicate) emitEscrow(broadcast, id, result.milestones.find(({ stage }) => stage === 'mobilization_30'));
     res.json(result);
   });
@@ -120,7 +134,9 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
 
   router.post('/tenders/:id/approve-completion', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
-    const result = await mutate((tx) => approveCompletion(tx, id, escrow));
+    const body = payload(req.body);
+    const reason = officerReason(body.reason);
+    const result = await mutate((tx) => approveCompletion(tx, id, escrow, reason, req.user.id));
     if (!result.duplicate) emitEscrow(broadcast, id, result.milestone);
     res.json(result);
   });
@@ -162,6 +178,13 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, b
     res.json(result);
   });
   return router;
+}
+
+function officerReason(value) {
+  requireThat(typeof value === 'string' && value.trim().length >= 5
+    && value.trim().length <= 1000 && !value.includes('\u0000'),
+  400, 'Officer approval reason must contain 5–1000 characters');
+  return value.trim();
 }
 
 function emitEscrow(broadcast, tenderId, milestone) {

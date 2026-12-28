@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, HardHat, Landmark, Radio } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { animate, useReducedMotion } from 'framer-motion';
+import { ArrowRight, HardHat, Landmark, Radio, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ChromeCameraIcon } from '../components/citizen/ChromeCameraIcon.jsx';
 import { api } from '../lib/citizenApi.js';
@@ -13,15 +14,30 @@ const portals = [
   { name: 'GBA / BBMP Command', code: '02', path: '/govt', icon: Landmark, copy: 'Review ward clusters, coordinate utility digs, and sign off on transparently ranked tenders.', login: () => ensureGovt({ force: true }) },
   { name: 'Contractor Portal', code: '03', path: '/contractor', icon: HardHat, copy: 'Compare micro-tenders, preview your bid score, and verify repairs with before and after proof.' },
 ];
-const steps = ['Camera-Lock Capture', '40m Elevation Clustering', 'Agnes AI Rate-Card Brief', 'Human Ward Sign-Off', '60/25/15 Anti-Collusion Bid', 'Real Pixel Proof Match', '30/50/20 Warranty Escrow'];
+const steps = [
+  { title: 'Camera-Lock Capture', description: 'A resident takes a live photo of the road defect. The report records its GPS position, capture time, road elevation, and defect details alongside the image.' },
+  { title: '40m Elevation Clustering', description: 'Reports within 40 metres are grouped by road elevation, so nearby reports for ground roads, flyovers, and underpasses are reviewed together without mixing levels.' },
+  { title: 'Agnes AI Rate-Card Brief', description: 'Agnes prepares a consistent work brief and estimate from the reported defect and applicable rate-card items, giving ward reviewers a starting point for the tender.' },
+  { title: 'Human Ward Sign-Off', description: 'Ward engineers review the location, evidence, priority, and proposed scope before approving the work for tender.' },
+  { title: '60/25/15 Anti-Collusion Bid', description: 'Each bid gets a comparable score: 60 points for price, 25 for contractor trust, and 15 for timeline. Officers can review the score breakdown before awarding the tender.' },
+  { title: 'Real Pixel Proof Match', description: 'After the repair, the contractor submits completion evidence. The proof is checked against the original report and repair location before the work is verified.' },
+  { title: '30/50/20 Warranty Escrow', description: 'The contractor receives 30% at mobilization and 50% after verified completion. The final 20% stays held for the warranty check-in.' },
+];
 
 export function LandingPage() {
   const [health, setHealth] = useState(null);
   const [healthError, setHealthError] = useState(false);
   const [busy, setBusy] = useState('');
+  const [activeStep, setActiveStep] = useState(null);
+  const stepDialog = useRef(null);
+  const closeStepButton = useRef(null);
+  const stepOrigin = useRef(null);
+  const stepScrollPosition = useRef(0);
+  const scrollAnimation = useRef(null);
   const navigate = useNavigate();
   const notify = useToast();
   const live = useCivicSocket() !== 'offline';
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,18 +54,48 @@ export function LandingPage() {
     return () => { controller.abort(); clearInterval(timer); };
   }, [live]);
 
+  useEffect(() => () => scrollAnimation.current?.stop(), []);
+
+  useEffect(() => {
+    const dialog = stepDialog.current;
+    if (!dialog || !activeStep) return;
+    if (!dialog.open) dialog.showModal();
+    closeStepButton.current?.focus({ preventScroll: true });
+    return () => {
+      if (dialog.open) dialog.close();
+      const origin = stepOrigin.current;
+      if (origin?.isConnected) origin.focus({ preventScroll: true });
+      window.requestAnimationFrame(() => window.scrollTo({ top: stepScrollPosition.current, behavior: 'instant' }));
+    };
+  }, [activeStep]);
+
   async function launch(portal) {
     navigate(portal.path);
+  }
+
+  function scrollToPortals(event) {
+    event.preventDefault();
+    const target = document.getElementById('portal-launchpad');
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    scrollAnimation.current?.stop();
+    if (reduceMotion) {
+      target.scrollIntoView({ behavior: 'auto', block: 'start' });
+      return;
+    }
+    const margin = Number.parseFloat(window.getComputedStyle(target).scrollMarginTop) || 0;
+    const targetPosition = Math.max(0, window.scrollY + target.getBoundingClientRect().top - margin);
+    scrollAnimation.current = animate(window.scrollY, targetPosition, {
+      duration: 1.15,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (position) => window.scrollTo(0, position),
+    });
   }
 
   const providers = health?.provider_status;
   return <div className="space-y-8">
     <section className="grid items-center gap-6" aria-labelledby="landing-title">
       <div className="hardware-tile space-y-4 p-5">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
-          <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
-          00 All Systems Operational
-        </p>
         <h1 id="landing-title" className="font-dot text-[clamp(1.85rem,7.8vw,2.35rem)] font-bold uppercase leading-[1.06] tracking-[0.02em] text-white">
           Closed-Loop Civic <span className="text-[#ff4d2e]">Road Engineering.</span>
         </h1>
@@ -58,6 +104,7 @@ export function LandingPage() {
         </p>
         <a
           href="#portal-launchpad"
+          onClick={scrollToPortals}
           className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#ff4d2e]/70 bg-[#ff4d2e] px-5 font-mono text-xs font-bold uppercase tracking-wider text-white shadow-[0_8px_22px_-6px_rgba(255,77,46,0.65)] transition hover:bg-[#ff5e42]"
         >
           Choose a portal <ArrowRight size={15} aria-hidden="true" />
@@ -90,7 +137,7 @@ export function LandingPage() {
       </figure>
     </section>
 
-    <section id="portal-launchpad" className="scroll-mt-36 space-y-4" aria-labelledby="portal-heading">
+    <section id="portal-launchpad" tabIndex={-1} className="scroll-mt-36 space-y-4" aria-labelledby="portal-heading">
       <div>
         <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
           <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
@@ -112,7 +159,7 @@ export function LandingPage() {
               <h3 className="text-lg font-extrabold tracking-tight text-white">{portal.name}</h3>
             </div>
             <p className="font-mono text-xs leading-5 text-zinc-400">{portal.copy}</p>
-            <GlowButton className="mt-1" loading={busy === portal.path} disabled={!!busy} aria-label={'Launch ' + portal.name} onClick={() => launch(portal)}>
+            <GlowButton className="mt-1 rounded-xl border-[#ff4d2e]/60 bg-[#ff4d2e] font-mono text-xs uppercase tracking-wider text-white shadow-[0_8px_22px_-6px_rgba(255,77,46,0.45)] hover:bg-[#ff5e42]" loading={busy === portal.path} disabled={!!busy} aria-label={'Launch ' + portal.name} onClick={() => launch(portal)}>
               Launch Portal <ArrowRight size={15} aria-hidden="true" />
             </GlowButton>
           </section>
@@ -130,16 +177,44 @@ export function LandingPage() {
       </div>
       <ol className="grid grid-cols-2 gap-3">
         {steps.map((step, index) => (
-          <li key={step}>
-            <div className="hardware-tile flex h-full flex-col items-start justify-between gap-3 p-3.5">
+          <li key={step.title}>
+            <button type="button" aria-haspopup="dialog" aria-label={'Step ' + String(index + 1) + ': ' + step.title}
+              onClick={(event) => {
+                stepOrigin.current = event.currentTarget;
+                stepScrollPosition.current = window.scrollY;
+                setActiveStep(step);
+              }}
+              className="hardware-tile flex h-full w-full flex-col items-start justify-between gap-3 p-3.5 text-left">
               <span className="font-dot rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-xs font-bold text-[#ff4d2e]">
                 {String(index + 1).padStart(2, '0')}
               </span>
-              <span className="font-mono text-[11px] font-semibold uppercase leading-4 text-zinc-200">{step}</span>
-            </div>
+              <span className="font-mono text-[11px] font-semibold uppercase leading-4 text-zinc-200">{step.title}</span>
+            </button>
           </li>
         ))}
       </ol>
     </section>
+    <dialog ref={stepDialog} aria-modal="true" aria-labelledby="process-step-title"
+      onCancel={(event) => { event.preventDefault(); setActiveStep(null); }}
+      onClick={(event) => { if (event.target === event.currentTarget) setActiveStep(null); }}
+      className="hardware-tile process-step-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md p-0 text-zinc-100 shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-md">
+      {activeStep && (
+        <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5">
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#ff4d2e]">
+                Process step {String(steps.indexOf(activeStep) + 1).padStart(2, '0')}
+              </p>
+              <h3 id="process-step-title" className="font-dot mt-2 text-xl font-bold uppercase leading-tight text-white">{activeStep.title}</h3>
+            </div>
+            <button ref={closeStepButton} type="button" onClick={() => setActiveStep(null)} aria-label="Close process step"
+              className="grid size-9 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.06] text-zinc-300 transition hover:bg-white/[0.12] hover:text-white">
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <p className="font-mono text-xs leading-6 text-zinc-300">{activeStep.description}</p>
+        </div>
+      )}
+    </dialog>
   </div>;
 }

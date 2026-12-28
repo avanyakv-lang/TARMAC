@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, Crosshair, Focus, HeartPulse, RotateCcw, ShieldCheck, Video, X } from 'lucide-react';
 import { GlowButton } from '../ui/GlowButton.jsx';
 import { cn } from '../../lib/cn.js';
+import { api } from '../../lib/citizenApi.js';
 import { priorityLevels } from '../../i18n/translations.js';
 import { captureClocks, demoAuditImage, demoCameraImage, watermarkCapture } from './watermarkCapture.js';
 
@@ -11,6 +12,8 @@ const presets = {
   'HSR Layout': { lat: 12.91063, lng: 77.64576 },
   Whitefield: { lat: 12.98275, lng: 77.72872 },
 };
+
+const demoMode = import.meta.env.VITE_DEMO_MODE === 'true';
 
 export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
   const dialog = useRef(null);
@@ -28,6 +31,9 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
   const [area, setArea] = useState('1');
   const [photo, setPhoto] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [nearby, setNearby] = useState({ items: [], loading: false, failed: false });
+  const [selectedClusterId, setSelectedClusterId] = useState(null);
+  const [forceNewCluster, setForceNewCluster] = useState(false);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState(null);
   const isAudit = Boolean(target);
@@ -56,6 +62,30 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
   }, []);
 
   useEffect(() => {
+    if (isAudit || !gps || !Number.isFinite(gps.accuracy_m) || gps.accuracy_m > 60) {
+      setNearby({ items: [], loading: false, failed: false });
+      return undefined;
+    }
+    if (!navigator.onLine) {
+      setNearby({ items: [], loading: false, failed: true });
+      return undefined;
+    }
+    const controller = new AbortController();
+    const query = new URLSearchParams({
+      lat: String(gps.lat), lng: String(gps.lng), elevation_type: elevation,
+    });
+    setNearby({ items: [], loading: true, failed: false });
+    api('/clusters/nearby?' + query, { signal: controller.signal })
+      .then((items) => {
+        if (!Array.isArray(items)) throw new Error('Invalid nearby ticket response');
+        if (!controller.signal.aborted) setNearby({ items, loading: false, failed: false });
+      }).catch(() => {
+        if (!controller.signal.aborted) setNearby({ items: [], loading: false, failed: true });
+      });
+    return () => controller.abort();
+  }, [isAudit, gps?.lat, gps?.lng, gps?.accuracy_m, gps?.captured_at, elevation]);
+
+  useEffect(() => {
     if (!video.current) return;
     video.current.srcObject = simulated ? null : device.stream;
     if (!simulated && device.stream) {
@@ -82,7 +112,12 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
         gps: captureGps, bearing, elevation, simulated, preset, isAudit,
       });
       if (mounted.current) {
-        frame.current = { id: crypto.randomUUID(), elevation_type: elevation, defect_type: defect, severity, estimated_area_m2: Number(area), ...(bearing == null ? {} : { bearing }), capture: shot.capture };
+        frame.current = {
+          id: crypto.randomUUID(), elevation_type: elevation, defect_type: defect, severity,
+          estimated_area_m2: Number(area), ...(bearing == null ? {} : { bearing }),
+          target_cluster_id: selectedClusterId ?? undefined, force_new_cluster: forceNewCluster,
+          capture: shot.capture,
+        };
         setPhoto(shot);
       }
     } catch (error) {
@@ -100,6 +135,11 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
     setBusy(true);
     setIssue(null);
     try {
+      frame.current = {
+        ...frame.current,
+        target_cluster_id: selectedClusterId ?? undefined,
+        force_new_cluster: forceNewCluster,
+      };
       const result = await onSubmit(frame.current);
       if (mounted.current) setReceipt(result);
     } catch (error) {
@@ -158,17 +198,17 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
 
         {photo ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
-            <span>{t.hash} <b className="font-mono text-ink">{photo.hash}</b></span>
+            <span className="min-w-0 break-all">{t.hash} <b className="font-mono text-ink">{photo.hash}</b></span>
             {receipt?.verification && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">
               {t.detectorEngines[receipt.verification.verification_source] ?? t.detectorLive}
             </span>}
           </div>
         ) : (
           <>
-            <button type="button" aria-pressed={simulated} onClick={toggleSimulation}
+            {demoMode && <button type="button" aria-pressed={simulated} onClick={toggleSimulation}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-slate-600 underline decoration-slate-400 underline-offset-4 hover:text-blue-800">
               <Video size={14} aria-hidden="true" />{simulated ? t.cameraRealLink : t.cameraTestLink}
-            </button>
+            </button>}
             {cameraStatus && <p role="status" className="text-xs leading-5 text-slate-600">{cameraStatus}</p>}
             {!simulated && (device.camera === 'idle' || device.camera === 'unavailable') && <GlowButton variant="secondary" onClick={device.startCamera}>{t.openCamera}</GlowButton>}
             {issue === 'cameraPlayback' && <GlowButton variant="secondary" onClick={retryPlayback}>{t.retryCamera}</GlowButton>}
@@ -197,6 +237,10 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
           </>
         )}
 
+        {!isAudit && gps && Number.isFinite(gps.accuracy_m) && gps.accuracy_m <= 60 && <NearbyRadar nearby={nearby} selectedClusterId={selectedClusterId}
+          forceNewCluster={forceNewCluster} t={t}
+          onConfirm={(id) => { setSelectedClusterId(id); setForceNewCluster(false); }}
+          onDifferent={() => { setSelectedClusterId(null); setForceNewCluster(true); }} />}
         {alert && <p role="alert" className="rounded-2xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{alert}</p>}
         {receipt && <Receipt receipt={receipt} t={t} />}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
@@ -215,6 +259,35 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
       </div>
     </dialog>
   );
+}
+
+function NearbyRadar({ nearby, selectedClusterId, forceNewCluster, t, onConfirm, onDifferent }) {
+  return <section aria-labelledby="nearby-heading" className="space-y-2 rounded-2xl border border-blue-100 bg-blue-50/70 p-3">
+    <h3 id="nearby-heading" className="text-sm font-bold text-slate-900">{t.nearbyHeading}</h3>
+    {nearby.loading && <p role="status" className="text-xs text-slate-600">{t.nearbyLoading}</p>}
+    {nearby.failed && <p role="alert" className="text-xs font-semibold text-rose-800">{t.nearbyUnavailable}</p>}
+    {!nearby.loading && !nearby.failed && nearby.items.length === 0 && <p className="text-xs text-slate-600">{t.noNearbyIssues}</p>}
+    {nearby.items.map((item) => <article key={item.id} className="space-y-2 rounded-xl border border-white bg-white/90 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <strong>{item.road_name || item.neighborhood || item.ward_name || t.unmapped}</strong>
+        <span className="font-mono">{item.distance_m} m · {item.priority}</span>
+      </div>
+      <p className="text-[11px] text-slate-600">
+        {item.unique_citizen_count} {t.uniqueCitizens} · {item.report_count} {t.evidencePhotos} · {item.submission_count} {t.totalSubmissions}
+      </p>
+      <button type="button" aria-pressed={selectedClusterId === item.id} onClick={() => onConfirm(item.id)}
+        className={cn('min-h-10 w-full rounded-xl px-3 py-2 text-left text-xs font-bold transition-colors',
+          selectedClusterId === item.id ? 'bg-blue-700 text-white' : 'bg-blue-100 text-blue-900 hover:bg-blue-200')}>
+        {t.confirmIssue}
+      </button>
+    </article>)}
+    {selectedClusterId && <p role="status" className="text-xs font-semibold text-blue-900">{t.selectedIssue}</p>}
+    {forceNewCluster && <p role="status" className="text-xs font-semibold text-blue-900">{t.reportDifferentIssue}</p>}
+    <button type="button" aria-pressed={forceNewCluster} onClick={onDifferent}
+      className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100">
+      {t.reportDifferentIssue}
+    </button>
+  </section>;
 }
 
 function Viewfinder({ active, badge }) {
@@ -279,8 +352,20 @@ function DetectionOverlay({ verification, t }) {
 }
 
 function Receipt({ receipt, t }) {
-  return <div role="status" className={cn('rounded-2xl p-3.5 text-sm font-semibold', receipt.title === 'auditHeld' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800')}>
+  const issue = receipt.issue;
+  const warning = receipt.title === 'auditHeld' || issue?.kind === 'photo_duplicate';
+  return <div role="status" className={cn('rounded-2xl p-3.5 text-sm font-semibold', warning ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800')}>
     <p>{t[receipt.title]}</p>
     {receipt.trust != null && <p className="mt-1 text-xs">{t.auditTrust(receipt.trust)}</p>}
+    {issue && <div className="mt-2 space-y-1 text-xs">
+      <p className="font-bold">{t[issue.kind === 'created' ? 'createOutcome' : issue.kind === 'merged' ? 'mergeOutcome' : issue.kind === 'photo_duplicate' ? 'duplicateOutcome' : 'alreadyLogged']}</p>
+      {issue.ticket && <p>{t.ticketLabel}{issue.ticket} · {t.wardLabel}: {issue.ward || t.unmapped}</p>}
+      {issue.kind === 'merged' && <>
+        <p>{t.distanceLabel}: {issue.distance} m · {issue.escalated ? t.escalatedPriority : t.priority}: {issue.priority}</p>
+        <p>{issue.citizens} {t.uniqueCitizens} · {issue.submissions} {t.totalSubmissions} · {issue.evidence} {t.evidencePhotos}</p>
+      </>}
+      {issue.kind === 'created' && <p>{t.wardLabel}: {issue.ward || t.unmapped}</p>}
+      {issue.kind === 'photo_duplicate' && <p>{issue.reason}</p>}
+    </div>}
   </div>;
 }

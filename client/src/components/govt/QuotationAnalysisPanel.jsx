@@ -40,6 +40,9 @@ export function QuotationAnalysisPanel({ tender, bids, enabled, awarding, onAwar
     <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-200">
       <Sparkles size={13} aria-hidden="true" /> {live ? 'Agnes AI • ' + comparison.model : comparison ? 'Agnes AI • Rate-card fallback' : 'Agnes AI'}
     </span>
+    <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-950">
+      AI Advisory — Officer Approval Required
+    </span>
     <GlowButton variant="secondary" loading={running} disabled={!enabled || awarding} onClick={analyze}>Analyze &amp; Compare Quotations (Agnes AI)</GlowButton>
     {error && <p role="alert" className="text-xs font-semibold text-rose-800 dark:text-rose-300">{error}</p>}
     {recommendation && <>
@@ -68,7 +71,8 @@ export function QuotationAnalysisPanel({ tender, bids, enabled, awarding, onAwar
         </ul>}
         {!!analysis.strengths.length && <ul className="list-disc space-y-1 pl-4 text-slate-700">{analysis.strengths.map((strength) => <li key={strength}>{strength}</li>)}</ul>}
         {!!analysis.red_flags.length && <div className="rounded-xl bg-amber-50 p-2 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-          <strong>Red flags</strong><ul className="list-disc space-y-1 pl-4">{analysis.red_flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
+          <strong>Red flags</strong> <span className="text-[10px] font-bold">AI Advisory — Officer Approval Required</span>
+          <ul className="list-disc space-y-1 pl-4">{analysis.red_flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
         </div>}
       </article>)}
     </>}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TARMAC Civic</string>
+    <string name="title_activity_main">TARMAC Civic</string>
+    <string name="package_name">com.tarmac.civic</string>
+    <string name="custom_url_scheme">com.tarmac.civic</string>
+</resources>

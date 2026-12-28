@@ -3,7 +3,7 @@ import { createApiServer } from './app.js';
 
 
 async function startLocalServer() {
-  const host = process.env.HOST || 'localhost';
+  const host = process.env.HOST || '127.0.0.1';
   const port = Number(process.env.PORT ?? 5000);
   const api = await createApiServer();
 

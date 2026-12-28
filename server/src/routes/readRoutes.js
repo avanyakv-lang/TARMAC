@@ -4,6 +4,7 @@ import { mediaRoutes, withMediaLinks } from './mediaRoutes.js';
 import { isCorridorTender, exposeBid, requiredTenderTier } from '../services/biddingService.js';
 import { warrantyWindow } from '../services/tenderWorkflow.js';
 import { additionalWardLayer, wardLayer } from '../db/reference.js';
+import { haversineMeters } from '../utils/geo.js';
 import { choice, found, number, recordId, requireThat } from '../utils/http.js';
 
 const dayMs = 86400000;
@@ -28,6 +29,61 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
     res.json({ ward: await store.lookupWard(latitude, longitude) });
   });
 
+  router.get('/clusters/nearby', async (req, res) => {
+    const { lat, lng } = req.query;
+    requireThat(typeof lat === 'string' && lat.trim() && typeof lng === 'string' && lng.trim(), 400, 'lat and lng are required');
+    const latitude = number(Number(lat), 'lat', { min: -90, max: 90 });
+    const longitude = number(Number(lng), 'lng', { min: -180, max: 180 });
+    const elevation = choice(req.query.elevation_type ?? 'ground', 'elevation_type', ['ground', 'flyover', 'underpass']);
+    const nearby = await store.transaction(async (tx) => {
+      const rows = await tx.findNearbyClusters(latitude, longitude, elevation, 40, 5);
+      const evidence = new Map((await tx.clusterEvidenceCounts(rows.map(({ id }) => id)))
+        .map((entry) => [entry.cluster_id, entry]));
+      return rows.map((cluster) => ({
+        id: cluster.id,
+        ward_name: cluster.ward_name,
+        road_name: cluster.road_name,
+        neighborhood: cluster.neighborhood,
+        center_lat: cluster.center_lat,
+        center_lng: cluster.center_lng,
+        elevation_type: cluster.elevation_type,
+        priority: cluster.priority,
+        status: cluster.status,
+        report_count: cluster.report_count,
+        submission_count: cluster.submission_count ?? cluster.report_count,
+        unique_citizen_count: evidence.get(cluster.id)?.unique_citizen_count ?? 0,
+        distance_m: Math.round(haversineMeters(latitude, longitude, cluster.center_lat, cluster.center_lng)),
+      }));
+    });
+    res.set('Cache-Control', 'no-store').json(nearby);
+  });
+
+  router.get('/govt/metrics', auth.roles('govt'), async (req, res) => {
+    const ward = req.query.ward ?? 'all';
+    requireThat(typeof ward === 'string' && ward.length > 0 && ward.length <= 200, 400, 'ward is invalid');
+    const metrics = await store.transaction(async (tx) => {
+      const clusters = await tx.list('clusters');
+      const wards = [...new Set(clusters.map(({ ward_name }) => ward_name).filter(Boolean))].sort();
+      const filtered = ward === 'all' ? clusters
+        : ward === 'unmapped' ? clusters.filter(({ ward_name }) => !ward_name)
+          : clusters.filter(({ ward_name }) => ward_name === ward);
+      const rawReports = filtered.reduce((total, cluster) =>
+        total + (cluster.submission_count ?? cluster.report_count), 0);
+      const uniqueClusters = filtered.length;
+      const prevented = Math.max(0, rawReports - uniqueClusters);
+      return {
+        raw_reports: rawReports,
+        unique_clusters: uniqueClusters,
+        redundant_tickets_prevented_percent: rawReports ? Number((prevented * 100 / rawReports).toFixed(1)) : 0,
+        exact_photo_duplicates_blocked: filtered.reduce((total, cluster) =>
+          total + (cluster.exact_photo_duplicate_count ?? 0), 0),
+        wards,
+        selected_ward: ward,
+      };
+    });
+    res.set('Cache-Control', 'no-store').json(metrics);
+  });
+
   router.get('/dashboard/stats', async (_req, res) => {
     res.json(await store.transaction(dashboard));
   });
@@ -44,6 +100,7 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
     const clusters = await store.transaction(async (tx) => {
       const rows = await tx.list('clusters', filters);
       const photos = new Map((await tx.clusterPhotoSummaries()).map(({ cluster_id, ...counts }) => [cluster_id, counts]));
+      const evidence = new Map((await tx.clusterEvidenceCounts(rows.map(({ id }) => id))).map((entry) => [entry.cluster_id, entry]));
       const reports = summary ? new Map() : grouped(await tx.list('reports', {}, { mediaLinks: true }), 'cluster_id');
       const tenders = grouped(await tx.list('tenders'), 'cluster_id');
       const bids = grouped(await tx.list('bids', {}, { mediaLinks: true }), 'tender_id');
@@ -52,7 +109,7 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
         const [tender] = tenders.get(cluster.id) ?? [];
         const stages = milestones.get(tender?.id) ?? [];
         const counts = photos.get(cluster.id) ?? { photo_count: 0, thumbnail_url: null };
-        return clusterRecord({ ...cluster, ...counts }, reports.get(cluster.id) ?? [], tender, bids.get(tender?.id) ?? [],
+        return clusterRecord({ ...cluster, ...counts, ...evidence.get(cluster.id) }, reports.get(cluster.id) ?? [], tender, bids.get(tender?.id) ?? [],
           summary ? stages.map(({ before_image_url, after_image_url, day50_citizen_photo, ...stage }) => stage) : stages);
       });
     });
@@ -79,6 +136,11 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
         lng: report.lng,
         created_at: report.created_at,
         watermark_hash: report.watermark_hash,
+        image_hash: report.image_hash,
+        capture_source: report.capture_source,
+        accuracy_m: report.accuracy_m,
+        captured_at: report.captured_at,
+        verification_json: report.verification_json,
         estimated_area_sqm: report.estimated_area_m2,
         reporter_name: report.user_name || (await names.get(report.user_id))?.name || null,
       })));
@@ -94,7 +156,8 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
       const [tender] = await tx.list('tenders', { cluster_id: id });
       const bids = tender ? await tx.list('bids', { tender_id: tender.id }, { mediaLinks: true }) : [];
       const milestones = tender ? await tx.list('milestones', { tender_id: tender.id }) : [];
-      return clusterRecord(cluster, reports, tender, bids, milestones);
+      const [evidence] = await tx.clusterEvidenceCounts([cluster.id]);
+      return clusterRecord({ ...cluster, ...evidence }, reports, tender, bids, milestones);
     });
     res.json(serverless ? withMediaLinks(detail) : detail);
   });
@@ -141,7 +204,10 @@ function clusterRecord(cluster, reports, tender, bids, milestones) {
   if (brief) delete brief.analyzed_report_count;
   const escrowStages = ['mobilization_30', 'completion_50', 'warranty_20'];
   return {
-    ...cluster, ai_brief: brief, reports, tender: tender ? tenderRecord(tender) : null,
+    ...cluster,
+    unique_citizen_count: cluster.unique_citizen_count ?? 0,
+    evidence_count: cluster.evidence_count ?? cluster.report_count,
+    ai_brief: brief, reports, tender: tender ? tenderRecord(tender) : null,
     ranked_bids: ranked, milestones: [...milestones].sort((a, b) => escrowStages.indexOf(a.stage) - escrowStages.indexOf(b.stage)),
     warranty: warrantyWindow(completion),
     sla_escalated_to: cluster.sla_escalated ? 'Zonal Commissioner' : null,

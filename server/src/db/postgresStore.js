@@ -149,6 +149,43 @@ function postgresTransaction(client, now) {
       );
       return presentRow('clusters', rows[0]);
     },
+    async findNearbyClusters(lat, lng, elevation, radius, limit = 5) {
+      const { rows } = await client.query(
+        'SELECT ' + projection('clusters') + ' FROM clusters'
+        + " WHERE status <> 'closed' AND elevation_type = $3"
+        + ' AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $4, false)'
+        + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), id LIMIT $5',
+        [lng, lat, elevation, radius, limit],
+      );
+      return rows.map((row) => presentRow('clusters', row));
+    },
+    async findNearbyReports(lat, lng, elevation, radius, limit = 20) {
+      const { rows } = await client.query(
+        'SELECT ' + projection('reports') + ' FROM reports'
+        + ' WHERE elevation_type = $3 AND image_hash IS NOT NULL'
+        + ' AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $4, false)'
+        + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), created_at DESC, id LIMIT $5',
+        [lng, lat, elevation, radius, limit],
+      );
+      return rows.map((row) => presentRow('reports', row));
+    },
+    async findReportByImageHash(hash) {
+      const { rows } = await client.query(
+        'SELECT id, user_id, lat, lng, elevation_type, defect_type, image_hash, cluster_id, created_at'
+        + ' FROM reports WHERE image_hash = $1 ORDER BY created_at DESC, id LIMIT 1',
+        [hash],
+      );
+      return presentRow('reports', rows[0]);
+    },
+    async clusterEvidenceCounts(clusterIds) {
+      if (!clusterIds.length) return [];
+      const { rows } = await client.query(
+        'SELECT cluster_id, COUNT(*)::integer AS evidence_count, COUNT(DISTINCT user_id)::integer AS unique_citizen_count'
+        + ' FROM reports WHERE cluster_id = ANY($1::uuid[]) GROUP BY cluster_id',
+        [clusterIds],
+      );
+      return rows;
+    },
     async deleteDigOnce(id) {
       const { rows } = await client.query('DELETE FROM dig_once_zones WHERE id = $1 RETURNING ' + projection('dig_once_zones'), [toRecordId(id)]);
       return presentRow('dig_once_zones', rows[0]);

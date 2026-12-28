@@ -17,7 +17,7 @@ export function withWorkflow(store, operation) {
   });
 }
 
-export async function approveTender(tx, clusterId, repairScope) {
+export async function approveTender(tx, clusterId, repairScope, reason, officerId) {
   const cluster = await found(tx, 'clusters', clusterId, 'Cluster');
   const [existing] = await tx.list('tenders', { cluster_id: cluster.id });
   if (cluster.status === 'tender_open' && existing) return { tender: existing, cluster, duplicate: true };
@@ -32,11 +32,12 @@ export async function approveTender(tx, clusterId, repairScope) {
     budget_min: brief.suggested_budget_min, budget_max: brief.suggested_budget_max,
     rate_breakdown: { formula: brief.rate_card_formula, unit_rate_inr: brief.unit_rate_inr },
     base_timeline_days: brief.base_timeline_days, monsoon_delay_days: brief.monsoon_buffer_days,
+    approval_reason: reason, approval_officer_id: officerId,
   });
   return { tender, cluster: await tx.update('clusters', cluster.id, { status: 'tender_open' }), duplicate: false };
 }
 
-export async function awardTender(tx, tenderId, bidId, escrow) {
+export async function awardTender(tx, tenderId, bidId, escrow, reason, officerId) {
   const tender = await found(tx, 'tenders', tenderId, 'Tender');
   const bid = await found(tx, 'bids', bidId, 'Bid');
   requireThat(bid.tender_id === tender.id, 400, 'Bid does not belong to this tender');
@@ -50,6 +51,7 @@ export async function awardTender(tx, tenderId, bidId, escrow) {
 
   const awarded = await tx.update('tenders', tender.id, {
     status: 'awarded', winning_bid_id: bid.id, contractor_id: bid.contractor_id,
+    award_reason: reason, award_officer_id: officerId,
   });
   const milestones = await createEscrow(tx, awarded.id, bid.price_inr, tx.now, escrow);
   await tx.update('clusters', cluster.id, { status: 'in_progress' });
@@ -118,7 +120,7 @@ export async function submitProof(tx, tenderId, contractorId, { before, after, v
   return { tender, milestone: saved, verification };
 }
 
-export async function approveCompletion(tx, tenderId, escrow) {
+export async function approveCompletion(tx, tenderId, escrow, reason, officerId) {
   const tender = await found(tx, 'tenders', tenderId, 'Tender');
   const milestone = await getMilestone(tx, tender.id, COMPLETION);
   if (authorized(milestone)) return { tender, milestone, warranty: warrantyWindow(milestone), mode: milestoneMode(milestone), duplicate: true };
@@ -129,7 +131,9 @@ export async function approveCompletion(tx, tenderId, escrow) {
   409, 'Verified completion proof is required before releasing escrow');
 
   const authorization = await escrow.authorize({ tenderId, stage: COMPLETION, amount: milestone.amount_inr, at: tx.now });
-  const released = await tx.update('milestones', milestone.id, authorization);
+  const released = await tx.update('milestones', milestone.id, {
+    ...authorization, approval_reason: reason, approval_officer_id: officerId,
+  });
   const held = await tx.update('tenders', tender.id, { status: 'warranty_hold' });
   await tx.update('clusters', tender.cluster_id, { status: 'warranty_hold' });
   return { tender: held, milestone: released, warranty: warrantyWindow(released), mode: escrow.mode, duplicate: false };

@@ -9,7 +9,6 @@ import { isAuditReady, WarrantyAuditCard, warrantyMilestone } from '../component
 import { useToast } from '../components/ui/ToastProvider.jsx';
 import { api, retryable } from '../lib/citizenApi.js';
 import { requestAccount } from '../lib/accountApi.js';
-import { AccountChip } from '../components/auth/AuthWindow.jsx';
 import { useCivicSocket } from '../lib/civicSocket.js';
 import { cn } from '../lib/cn.js';
 import { translations } from '../i18n/translations.js';
@@ -129,10 +128,27 @@ export function CitizenPortal({ session }) {
       if (retryable(error)) return saveOffline(report);
       throw messageError(error.status === 422 ? 'locationIssue' : error.status === 401 ? 'sessionIssue' : 'reportIssue');
     }
-    const title = result.duplicate ? 'alreadyLogged' : result.cluster.report_count > 1 ? 'merged' : 'logged';
-    notify({ title: t[title], tone: 'success' });
+    const title = result.photo_duplicate ? 'duplicateOutcome'
+      : result.duplicate ? 'alreadyLogged' : result.merged ? 'merged' : 'logged';
+    notify({ title: t[title], tone: result.photo_duplicate ? 'info' : 'success' });
     refresh();
-    return { title, verification: result.verification };
+    return {
+      title,
+      verification: result.verification,
+      issue: {
+        kind: result.photo_duplicate ? 'photo_duplicate'
+          : result.duplicate ? 'duplicate' : result.merged ? 'merged' : 'created',
+        ticket: result.cluster.id,
+        ward: result.cluster.ward_name,
+        distance: result.distance_m ?? 0,
+        priority: result.cluster.priority,
+        escalated: result.cluster.corridor_escalated,
+        evidence: result.cluster.report_count,
+        submissions: result.cluster.submission_count ?? result.cluster.report_count,
+        citizens: result.cluster.unique_citizen_count ?? 0,
+        reason: result.photo_duplicate?.reason,
+      },
+    };
   }
 
   const audits = clusters.filter((item) => item.tender?.status === 'warranty_hold' || warrantyMilestone(item)?.day50_verified)
@@ -155,7 +171,6 @@ export function CitizenPortal({ session }) {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <AccountChip session={session} />
             <button type="button" onClick={toggleView} className="hardware-tile hidden min-h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-200 lg:inline-flex">
               <Smartphone size={13} aria-hidden="true" />{compact ? t.wideView : t.mobileView}
             </button>
@@ -334,8 +349,14 @@ function useOfflineReports(session, t, notify, refresh) {
     }
   }, [session.user]);
 
-  const synced = useCallback(() => {
-    notify({ title: t.synced, tone: 'success' });
+  const synced = useCallback((result) => {
+    const title = result?.photo_duplicate ? 'duplicateOutcome'
+      : result?.duplicate ? 'alreadyLogged' : result?.merged ? 'merged' : 'synced';
+    notify({
+      title: t[title],
+      message: result?.photo_duplicate?.reason,
+      tone: result?.photo_duplicate ? 'info' : 'success',
+    });
     refresh();
   }, [notify, refresh, t]);
 

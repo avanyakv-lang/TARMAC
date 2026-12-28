@@ -69,7 +69,7 @@ async function run(url, events, otherEvents) {
     const options = { method, signal: AbortSignal.timeout(5000), headers: {} };
     if (token) options.headers.Authorization = 'Bearer ' + token;
     if (raw !== undefined || body !== undefined) {
-      options.method = 'POST';
+      options.method = method ?? 'POST';
       options.headers['Content-Type'] = 'application/json';
       options.body = raw ?? JSON.stringify(body);
     }
@@ -83,6 +83,8 @@ async function run(url, events, otherEvents) {
 
   assert.equal((await request('/health')).status, 'ok');
   assert.equal((await request('/health')).provider_status.wards_loaded, wards.length);
+  const mobileOrigin = await fetch(url + '/api/health', { headers: { Origin: 'https://localhost' } });
+  assert.equal(mobileOrigin.headers.get('access-control-allow-origin'), 'https://localhost');
   assert.equal(exposeBid({ budget_min: 100 }, { price_inr: 65 }).low_ball_warning, false);
   assert.equal(exposeBid({ budget_min: 100 }, { price_inr: 64.99 }).low_ball_warning, true);
   const citizen = await login('citizen');
@@ -93,6 +95,28 @@ async function run(url, events, otherEvents) {
   assert.equal(starter.user.kyc_tier, 1);
   await post('/auth/demo-login', undefined, { role: 'govt', email: citizen.user.email }, 404);
   await request('/auth/demo-login', { raw: '{oops', status: 400 });
+
+  const registeredEmail = 'Profile+' + randomUUID() + '@example.test';
+  const registered = await post('/auth/register', undefined, {
+    role: 'citizen', name: 'Profile Test ' + randomUUID(), email: registeredEmail.toUpperCase(),
+    phone: '+91 98765 43210', address: 'Bengaluru testing address', password: 'testing-password',
+  }, 201);
+  assert.equal(registered.user.email, registeredEmail.toLowerCase());
+  assert.equal(registered.user.phone, '+91 98765 43210');
+  const updatedEmail = 'Updated+' + randomUUID() + '@example.test';
+  const updatedProfile = await request('/auth/profile', {
+    token: registered.token, method: 'PATCH', body: { email: updatedEmail.toUpperCase() },
+  });
+  assert.equal(updatedProfile.user.email, updatedEmail.toLowerCase());
+  const currentProfile = await request('/auth/me', { token: updatedProfile.token });
+  assert.equal(currentProfile.email, updatedEmail.toLowerCase());
+  const duplicateEmail = await request('/auth/profile', {
+    token: updatedProfile.token, method: 'PATCH', body: { email: citizen.user.email }, status: 409,
+  });
+  assert.equal(duplicateEmail.error, 'An account with this email already exists.');
+  await request('/auth/profile', {
+    token: updatedProfile.token, method: 'PATCH', body: { email: 'not-an-email' }, status: 400,
+  });
 
   const reportPoint = { lat: 12.9343, lng: 77.6275 };
   const reportBody = {
@@ -112,10 +136,24 @@ async function run(url, events, otherEvents) {
   assert.equal(submission.verification.yolo_detections[0].label, 'pothole');
   const clusterId = submission.cluster.id;
   assert.equal((await post('/reports', citizen.token, reportBody)).duplicate, true);
+  const nearby = await request('/clusters/nearby?lat=' + reportPoint.lat + '&lng=' + reportPoint.lng);
+  const nearbyIssue = nearby.find(({ id }) => id === clusterId);
+  assert.ok(nearbyIssue);
+  assert.equal(nearbyIssue.unique_citizen_count, 1);
+  assert.equal(nearbyIssue.submission_count, 1);
+  const duplicatePhoto = await post('/reports', citizen.token, { ...reportBody, id: randomUUID() });
+  assert.equal(duplicatePhoto.photo_duplicate.kind, 'exact');
+  assert.equal(duplicatePhoto.cluster.report_count, 1);
+  assert.equal(duplicatePhoto.cluster.submission_count, 2);
+  assert.equal(duplicatePhoto.cluster.unique_citizen_count, 1);
+  const intake = await request('/govt/metrics?ward=Koramangala', { token: engineer.token });
+  assert.equal(intake.exact_photo_duplicates_blocked, 1);
+  assert.ok(intake.raw_reports >= 2);
   await post('/reports', citizen.token, { ...reportBody, severity: 'high' }, 409);
 
-  await post('/clusters/' + clusterId + '/approve-tender', engineer.token, {}, 409);
+  await post('/clusters/' + clusterId + '/approve-tender', engineer.token, { reason: 'Reviewed evidence' }, 409);
   await post('/clusters/' + clusterId + '/analyze', citizen.token, {}, 403);
+  await post('/clusters/' + clusterId + '/approve-tender', engineer.token, { reason: 'no' }, 400);
   const analysis = await post('/clusters/' + clusterId + '/analyze', engineer.token);
   assert.equal(analysis.ai_source, 'agnes-deterministic-fallback');
   assert.equal(analysis.repair_type, 'cold_mix_patch');
@@ -126,11 +164,12 @@ async function run(url, events, otherEvents) {
   assert.equal(analysis.tender_draft.requires_engineer_signoff, true);
   assert.equal((await request('/clusters/' + clusterId)).tender, null);
 
-  const approved = await post('/clusters/' + clusterId + '/approve-tender', engineer.token, {}, 201);
+  const approved = await post('/clusters/' + clusterId + '/approve-tender', engineer.token, { reason: 'Reviewed engineering brief and scope' }, 201);
+  assert.equal(approved.tender.approval_reason, 'Reviewed engineering brief and scope');
   const tenderId = approved.tender.id;
   const tenderPath = '/tenders/' + tenderId;
   assert.equal(approved.tender.is_starter_tier, true);
-  assert.equal((await post('/clusters/' + clusterId + '/approve-tender', engineer.token)).duplicate, true);
+  assert.equal((await post('/clusters/' + clusterId + '/approve-tender', engineer.token, { reason: 'Confirmed prior approval' })).duplicate, true);
 
   const flagged = await post(tenderPath + '/bid', certified.token, { price_inr: 16000, timeline_days: 4 }, 201);
   assert.equal(flagged.bid.low_ball_warning, true);
@@ -145,18 +184,20 @@ async function run(url, events, otherEvents) {
   }
   assert.equal((await post(tenderPath + '/bid', starter.token, proposal)).duplicate, true);
   assert.equal((await request('/tenders?type=starter')).some(({ id }) => id === tenderId), true);
+  await post(tenderPath + '/award', engineer.token, { bid_id: placed.bid.id, reason: 'no' }, 400);
 
-  const award = await post(tenderPath + '/award', engineer.token, { bid_id: placed.bid.id });
+  const award = await post(tenderPath + '/award', engineer.token, { bid_id: placed.bid.id, reason: 'Selected the compliant lowest-risk bid' });
+  assert.equal(award.tender.award_reason, 'Selected the compliant lowest-risk bid');
   assert.deepEqual(award.milestones.map(({ percentage }) => percentage), [30, 50, 20]);
   assert.equal(award.milestones[0].status, 'released');
   assert.match(award.milestones[0].razorpay_payout_id, /^pout_rzp_test_/);
   assert.equal(award.milestones[0].amount_inr, 9600.02);
   assert.equal(award.milestones[1].amount_inr, 16000.04);
   assert.equal(award.milestones[2].amount_inr, 6400.01);
-  const repeatAward = await post(tenderPath + '/award', engineer.token, { bid_id: placed.bid.id });
+  const repeatAward = await post(tenderPath + '/award', engineer.token, { bid_id: placed.bid.id, reason: 'Confirmed the recorded award' });
   assert.equal(repeatAward.duplicate, true);
   assert.equal(repeatAward.milestones.find(({ stage }) => stage === 'mobilization_30').razorpay_payout_id, award.milestones[0].razorpay_payout_id);
-  await post(tenderPath + '/approve-completion', engineer.token, {}, 409);
+  await post(tenderPath + '/approve-completion', engineer.token, { reason: 'Completion inspection requested' }, 409);
 
   const pair = { before: capture(2, reportPoint, -20), after: capture(3, reportPoint, -2) };
   await post(tenderPath + '/submit-proof', certified.token, pair, 403);
@@ -178,7 +219,9 @@ async function run(url, events, otherEvents) {
   assert.ok(proof.verification.bg_match_confidence > 75);
   assert.equal(proof.milestone.status, 'pending_approval');
 
-  const completion = await post(tenderPath + '/approve-completion', engineer.token);
+  await post(tenderPath + '/approve-completion', engineer.token, {}, 400);
+  const completion = await post(tenderPath + '/approve-completion', engineer.token, { reason: 'Verified completion evidence and site inspection' });
+  assert.equal(completion.milestone.approval_reason, 'Verified completion evidence and site inspection');
   assert.equal(completion.tender.status, 'warranty_hold');
   assert.equal(completion.milestone.percentage, 50);
   assert.equal(Date.parse(completion.warranty.warranty_ends_at) - Date.parse(completion.warranty.started_at), 60 * 86400000);
@@ -228,7 +271,7 @@ async function run(url, events, otherEvents) {
   }
   const corridorBrief = await post('/clusters/' + corridor.id + '/analyze', engineer.token);
   assert.equal(corridorBrief.repair_type, 'full_road_resurfacing');
-  const { tender: corridorTender } = await post('/clusters/' + corridor.id + '/approve-tender', engineer.token, {}, 201);
+  const { tender: corridorTender } = await post('/clusters/' + corridor.id + '/approve-tender', engineer.token, { reason: 'Approved corridor resurfacing scope after review' }, 201);
   const lowTrust = await login('contractor', 'quickpatch@demo.tarmac.test');
   const corridorBidPath = '/tenders/' + corridorTender.id + '/bid';
   await post(corridorBidPath, lowTrust.token, { price_inr: 147000, timeline_days: 10 }, 403);

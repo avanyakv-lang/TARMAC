@@ -15,7 +15,7 @@ const demoLabels = {
   govt: 'Demo Login · BBMP Officer',
 };
 const input = 'w-full min-h-11 rounded-xl border border-white/12 bg-[#0b0b0e] px-3 py-2 font-mono text-sm text-white placeholder:text-zinc-600 focus:border-[#ff4d2e] focus:outline-none';
-const empty = { name: '', password: '', phone: '', address: '' };
+const empty = { name: '', email: '', password: '', phone: '', address: '' };
 
 export function AccountGate({ role, children }) {
   const session = useAccount();
@@ -89,6 +89,7 @@ export function AuthWindow({ role, onSuccess }) {
 
   async function submit(action) {
     const name = fields.name.trim();
+    const email = fields.email.trim();
     const phone = fields.phone.trim();
     const address = fields.address.trim();
 
@@ -96,8 +97,8 @@ export function AuthWindow({ role, onSuccess }) {
       setError('Enter at least two characters for your name.');
       return;
     }
-    if (action === 'register' && (!/^\+?[\d ()-]+$/.test(phone) || !/^\d{10,15}$/.test(phone.replace(/\D/g, '')) || address.length < 5 || fields.password.length < 6)) {
-      setError('Enter a phone number with 10 to 15 digits, an address of at least five characters, and a password of at least six characters.');
+    if (action === 'register' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\+?[\d ()-]+$/.test(phone) || !/^\d{10,15}$/.test(phone.replace(/\D/g, '')) || address.length < 5 || fields.password.length < 6)) {
+      setError('Enter a valid email address, a phone number with 10 to 15 digits, an address of at least five characters, and a password of at least six characters.');
       return;
     }
 
@@ -119,7 +120,7 @@ export function AuthWindow({ role, onSuccess }) {
 
       if (action === 'register') {
         await api('/auth/register', {
-          body: { role, name, password: fields.password, phone, address },
+          body: { role, name, email, password: fields.password, phone, address },
         });
         // Do NOT auto-login after registration: prompt user to sign in with their registered credentials.
         setTab('login');
@@ -200,6 +201,10 @@ export function AuthWindow({ role, onSuccess }) {
           </label>
           {register && (
             <>
+              <label className="grid gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
+                Email ID
+                <input name="email" required type="email" maxLength={254} autoComplete="email" placeholder="name@example.com" className={input} value={fields.email} onChange={update} />
+              </label>
               <label className="grid gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-400">
                 Phone Number
                 <input name="phone" required type="tel" maxLength={30} autoComplete="tel" placeholder="+91 98765 43210" className={input} value={fields.phone} onChange={update} />

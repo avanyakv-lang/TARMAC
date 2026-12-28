@@ -152,6 +152,41 @@ function memoryTransaction(data, now) {
         .sort((a, b) => a.distance - b.distance || compare(a.row.id, b.row.id))[0];
       return output('clusters', nearest?.row);
     },
+    async findNearbyClusters(lat, lng, elevation, radius, limit = 5) {
+      return Object.values(data.clusters)
+        .filter((row) => row.elevation_type === elevation && row.status !== 'closed')
+        .map((row) => ({ row, distance: haversineMeters(lat, lng, row.center_lat, row.center_lng) }))
+        .filter(({ distance }) => distance <= radius)
+        .sort((a, b) => a.distance - b.distance || compare(a.row.id, b.row.id))
+        .slice(0, limit)
+        .map(({ row }) => output('clusters', row));
+    },
+    async findNearbyReports(lat, lng, elevation, radius, limit = 20) {
+      return Object.values(data.reports)
+        .filter((row) => row.elevation_type === elevation && row.image_hash)
+        .map((row) => ({ row, distance: haversineMeters(lat, lng, row.lat, row.lng) }))
+        .filter(({ distance }) => distance <= radius)
+        .sort((a, b) => a.distance - b.distance || compareRows('reports', b.row, a.row))
+        .slice(0, limit)
+        .map(({ row }) => output('reports', row));
+    },
+    async findReportByImageHash(hash) {
+      const match = Object.values(data.reports).find((row) => row.image_hash === hash);
+      return output('reports', match);
+    },
+    async clusterEvidenceCounts(clusterIds) {
+      const counts = new Map();
+      for (const report of Object.values(data.reports)) {
+        if (!clusterIds.includes(report.cluster_id)) continue;
+        const entry = counts.get(report.cluster_id) ?? { evidence_count: 0, unique_citizen_count: 0, users: new Set() };
+        entry.evidence_count += 1;
+        entry.users.add(report.user_id);
+        counts.set(report.cluster_id, entry);
+      }
+      return Array.from(counts, ([cluster_id, entry]) => ({
+        cluster_id, evidence_count: entry.evidence_count, unique_citizen_count: entry.users.size,
+      }));
+    },
     async deleteDigOnce(id) {
       const key = toRecordId(id);
       const record = data.dig_once_zones[key];

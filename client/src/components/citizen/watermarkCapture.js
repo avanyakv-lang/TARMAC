@@ -33,7 +33,7 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
     bearing, elevation, capturedAt, simulated, preset,
   });
   const fingerprint = await crypto.subtle.digest('SHA-256', await new Blob([metadata, frame]).arrayBuffer());
-  const hash = Array.from(new Uint8Array(fingerprint).slice(0, 6), (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const hash = Array.from(new Uint8Array(fingerprint), (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 
   const font = Math.round(canvas.width * 0.025);
   const padding = Math.round(canvas.width * 0.026);
@@ -57,7 +57,9 @@ export async function watermarkCapture(source, { gps, bearing, elevation, simula
     hash,
     capture: {
       lat: gps.lat, lng: gps.lng, accuracy_m: gps.accuracy_m,
-      camera_locked: true, ...(!isAudit && { watermark_hash: hash }), simulated, demo_location: Boolean(preset), captured_at: capturedAt, image_data_url: await jpegDataUrl(await encodeUploadJpeg(canvas)),
+      camera_locked: true, capture_source: simulated ? 'simulation' : 'camera',
+      ...(!isAudit && { watermark_hash: hash }), simulated, demo_location: Boolean(preset),
+      captured_at: capturedAt, image_data_url: await jpegDataUrl(await encodeUploadJpeg(canvas)),
     },
   };
 }
