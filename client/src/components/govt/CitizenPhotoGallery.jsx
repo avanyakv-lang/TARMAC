@@ -73,11 +73,25 @@ export function CitizenPhotoGallery({ photos, failed, onRetry, onOpen }) {
           <time className="block" dateTime={photo.created_at}>{formatPhotoTime(photo)}</time>
           <p className="font-mono tabular-nums">{formatCoordinates(photo)}</p>
         </div>
+        <PhotoAudit photo={photo} />
         {photo.watermark_hash && <p className="flex items-start gap-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
-          title="The photo carries a camera watermark fingerprint."><ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Verified capture</p>}
+          title="The photo carries a camera watermark fingerprint."><ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Camera watermark</p>}
       </li>)}
     </ul>}
   </section>;
+}
+
+export function PhotoAudit({ photo }) {
+  const { capture_source: source, gps_precision_flag: gps, gps_accuracy_m: accuracy, timestamp_flag: timestamp, sha256_hash: hash } = photo;
+  const precision = gps === 'manual_pin' ? 'Manual Pin' : gps === 'high' ? 'High GPS' : gps === 'coarse' ? 'Coarse GPS' : null;
+  const flags = [
+    source === 'live_camera' ? 'Live Camera' : source === 'gallery_upload' ? 'Gallery Upload' : null,
+    precision && precision + (gps !== 'manual_pin' && accuracy != null ? ' ±' + Math.round(accuracy) + ' m' : ''),
+    timestamp === 'delayed_or_offline' ? 'Delayed / Offline Upload' : timestamp === 'clock_skew' ? 'Device Clock Skew' : null,
+  ].filter(Boolean);
+  return <>{!!flags.length && <p className="flex flex-wrap gap-1">{flags.map((flag) =>
+    <span key={flag} className="rounded-full bg-slate-100 px-2 py-1 font-mono text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-200">{flag}</span>)}</p>}
+    {hash && <p className="break-all font-mono text-[11px] text-slate-600" title={hash}>SHA-256 {hash.slice(0, 12)}…</p>}</>;
 }
 
 function PhotoButton({ photo, index, onOpen, compact }) {

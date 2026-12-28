@@ -1,4 +1,4 @@
-import { app, ensureServerReady } from '../server/src/app.js';
+import { duringStartup, logStartupFailure, startupDiagnostics } from '../server/src/config/startup.js';
 
 const routeKey = '__tarmac_path';
 
@@ -18,14 +18,19 @@ export default async function handler(req, res) {
   url.searchParams.delete(routeKey);
   req.url = url.pathname + url.search;
 
+  let ready;
   try {
-    await ensureServerReady();
+    const { ensureServerReady } = await duringStartup('load_modules', () => import('../server/src/app.js'));
+    ready = await ensureServerReady();
   } catch (error) {
-    // Initialization errors must never expose a database URL or credentials.
-    console.error('TARMAC initialization failed:', error.code ?? error.name);
+    const diagnostics = startupDiagnostics(error);
+    logStartupFailure(error, diagnostics);
     res.statusCode = 503;
-    res.setHeader('Content-Type', 'application/json');
-    return res.end(JSON.stringify({ error: 'TARMAC is temporarily unavailable' }));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    const body = req.method === 'GET' && url.pathname === '/api/health'
+      ? diagnostics : { error: 'TARMAC is temporarily unavailable' };
+    return res.end(JSON.stringify(body));
   }
-  return app(req, res);
+  return ready.app(req, res);
 }

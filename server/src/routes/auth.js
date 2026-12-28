@@ -37,10 +37,13 @@ export function authRoutes({ store, auth }) {
     const password_hash = hashPassword(body.password);
     let user;
     try {
-      // An indexed store constraint resolves concurrent registrations.
-      user = await store.insert('users', {
-        id, name, email: id + '@accounts.tarmac.invalid', role, phone, address, password_hash,
-        ...(role === 'contractor' ? { kyc_tier: 1, completed_jobs_count: 0, trust_score: 70 } : {}),
+      user = await store.transaction(async (tx) => {
+        await tx.lockRegistration();
+        requireThat(!(await tx.findUsersByName(name, role)).length, 409, duplicate);
+        return tx.insert('users', {
+          id, name, email: id + '@accounts.tarmac.invalid', role, phone, address, password_hash,
+          ...(role === 'contractor' ? { kyc_tier: 1, completed_jobs_count: 0, trust_score: 70 } : {}),
+        });
       });
     } catch (error) {
       requireThat(error.code !== '23505' || error.constraint !== 'users_role_normalized_name_idx', 409, duplicate);
@@ -51,12 +54,12 @@ export function authRoutes({ store, auth }) {
 
   router.post('/auth/login', async (req, res) => {
     const body = payload(req.body);
-    const role = body.role === undefined ? undefined : accountRole(body.role);
+    const role = body.role === undefined ? undefined : choice(body.role, 'Role', [...accountRoles, 'govt']);
     const name = field(body.name, 2, 120, 'Name');
     requireThat(typeof body.password === 'string' && body.password.length <= 128, 401, invalid);
     const users = await store.findUsersByName(name, role);
     const user = users.length === 1 ? users[0] : null;
-    requireThat(verifyPassword(body.password, user?.password_hash) && accountRoles.includes(user.role), 401, invalid);
+    requireThat(verifyPassword(body.password, user?.password_hash) && (accountRoles.includes(user.role) || role === 'govt'), 401, invalid);
     res.set('Cache-Control', 'no-store').json(auth.session(user));
   });
   router.get('/auth/me', auth.roles('citizen', 'contractor', 'govt'), (req, res) => {

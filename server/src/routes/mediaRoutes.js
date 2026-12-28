@@ -25,6 +25,10 @@ export function mediaRoutes(store) {
     const report = await store.get('reports', recordId(req.params.id, 'Report ID'));
     image(res, report?.image_data_url);
   });
+  router.get('/media/report-photos/:id', async (req, res) => {
+    const photo = await store.get('report_photos', recordId(req.params.id, 'Photo ID'));
+    image(res, photo?.photo_url);
+  });
   router.get('/media/milestones/:id/:side', async (req, res) => {
     const field = proofFields[choice(req.params.side, 'Image', Object.keys(proofFields))];
     const milestone = await store.get('milestones', recordId(req.params.id, 'Milestone ID'));

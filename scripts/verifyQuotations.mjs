@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -15,8 +16,9 @@ if (live) {
 }
 Object.assign(process.env, {
   VERCEL: serverless ? '1' : '', DATABASE_URL: databaseUrl, STORAGE_MODE: databaseUrl ? 'postgres' : 'json',
-  DEMO_MODE: 'true', SEED_DEMO_DATA: 'true', JWT_SECRET: 'isolated-quotation-verification-only',
+  DEMO_MODE: 'true', AUTO_SEED_DEMO: 'true', JWT_SECRET: 'isolated-quotation-verification-only',
   RAZORPAY_KEY_ID: '', RAZORPAY_KEY_SECRET: '', ...(!live && { AGNES_API_KEY: '' }),
+  MOCK_DB_FILE: randomUUID() + '.json',
 });
 const { createApiServer, ensureServerReady } = await import('../server/src/app.js');
 const { createStore } = await import('../server/src/db/store.js');
@@ -158,4 +160,5 @@ try {
   if (serverless && server?.listening) await new Promise((resolve) => server.close(resolve));
   await fixture?.close();
   await rm(temp, { recursive: true, force: true });
+  if (serverless) await rm(join(tmpdir(), 'tarmac-' + process.env.MOCK_DB_FILE), { force: true });
 }

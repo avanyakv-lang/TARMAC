@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 process.env.VERCEL = '1';
-process.env.STORAGE_MODE = 'json'; // Exercise Vercel's database override or safe in-memory fallback.
+process.env.STORAGE_MODE = 'json';
+process.env.MOCK_DB_FILE = randomUUID() + '.json';
 process.env.DATABASE_URL = process.env.TARMAC_VERIFY_DATABASE_URL ?? '';
 process.env.DEMO_MODE = 'true';
-process.env.SEED_DEMO_DATA = 'true';
+process.env.AUTO_SEED_DEMO = 'true';
 process.env.JWT_SECRET = 'tarmac-serverless-smoke-test-only';
 process.env.RAZORPAY_KEY_ID = '';
 process.env.RAZORPAY_KEY_SECRET = '';
@@ -14,7 +19,7 @@ process.env.RAZORPAY_KEY_SECRET = '';
 const { default: handler } = await import('../api/index.js');
 const { ensureServerReady } = await import('../server/src/app.js');
 const { postgresPoolOptions } = await import('../server/src/db/postgresStore.js');
-const expectedMode = process.env.DATABASE_URL ? 'postgres' : 'memory';
+const expectedMode = process.env.DATABASE_URL ? 'postgres' : 'json';
 
 const remote = postgresPoolOptions('postgres://example:example@project-pooler.example.com/db?sslmode=require');
 assert.equal(remote.max, 5);
@@ -77,4 +82,5 @@ try {
 } finally {
   await new Promise((resolve) => server.close(resolve));
   if (ready) await ready.close();
+  await rm(join(tmpdir(), 'tarmac-' + process.env.MOCK_DB_FILE), { force: true });
 }

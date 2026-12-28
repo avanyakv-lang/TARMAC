@@ -1,3 +1,4 @@
+import { isAndroidApp } from '../utils/platform.js';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './citizenApi.js';
 
@@ -81,6 +82,10 @@ function openSocket() {
 
 async function connect() {
   if (!observers.size || !navigator.onLine || socket || probe || poll || retry) return;
+  if (isAndroidApp) {
+    startPolling();
+    return;
+  }
   if (import.meta.env.DEV) {
     openSocket();
     return;

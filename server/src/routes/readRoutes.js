@@ -68,20 +68,32 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
       for (const { user_id, user_name } of rows) {
         if (!user_name && user_id && !names.has(user_id)) names.set(user_id, tx.get('users', user_id));
       }
-      return Promise.all(rows.reverse().map(async (report) => ({
-        id: report.id,
-        cluster_id: id,
-        photo_url: report.image_data_url || null,
-        defect_type: report.defect_type,
-        severity: report.severity,
-        elevation: report.elevation_type,
-        lat: report.lat,
-        lng: report.lng,
-        created_at: report.created_at,
-        watermark_hash: report.watermark_hash,
-        estimated_area_sqm: report.estimated_area_m2,
-        reporter_name: report.user_name || (await names.get(report.user_id))?.name || null,
-      })));
+      const result = await Promise.all(rows.reverse().map(async (report) => {
+        const photos = await tx.list('report_photos', { report_id: report.id }, { mediaLinks: true });
+        const item = {
+          id: report.id,
+          cluster_id: id,
+          photo_url: report.image_data_url || null,
+          defect_type: report.defect_type,
+          severity: report.severity,
+          elevation: report.elevation_type,
+          lat: report.lat,
+          lng: report.lng,
+          created_at: report.created_at,
+          watermark_hash: report.watermark_hash,
+          estimated_area_sqm: report.estimated_area_m2,
+          reporter_name: report.user_name || (await names.get(report.user_id))?.name || null,
+          gps_precision_flag: report.gps_precision_flag, gps_accuracy_m: report.gps_accuracy_m,
+          timestamp_flag: report.timestamp_flag, captured_at: report.captured_at,
+          region_name: report.region_name, address_status: report.address_status,
+        };
+        return photos.length ? photos.map((photo) => ({
+          ...item, id: photo.id, report_id: report.id, photo_url: photo.photo_url,
+          capture_source: photo.capture_source, sha256_hash: photo.sha256_hash,
+          captured_at: photo.captured_at, watermark_hash: null,
+        })) : item.photo_url ? [item] : [];
+      }));
+      return result.flat();
     });
     res.json(reports);
   });

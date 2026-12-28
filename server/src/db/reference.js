@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import '../config/env.js';
 
 function readReference(filename) {
-  return JSON.parse(readFileSync(new URL('../data/' + filename, import.meta.url), 'utf8'));
+  try {
+    return JSON.parse(readFileSync(new URL('../data/' + filename, import.meta.url), 'utf8'));
+  } catch (error) {
+    error.initStage = 'load_reference_data';
+    error.code ??= 'INVALID_REFERENCE_DATA';
+    throw error;
+  }
 }
 
 function optionalReference(filename) {
@@ -14,8 +20,17 @@ function optionalReference(filename) {
   }
 }
 
-const configuredContacts = process.env.WARD_CONTACTS_FILE?.trim();
-const contacts = configuredContacts ? JSON.parse(readFileSync(configuredContacts, 'utf8')) : [];
+function loadOfficeContacts() {
+  const filename = process.env.WARD_CONTACTS_FILE?.trim();
+  if (!filename) return [];
+  try {
+    return JSON.parse(readFileSync(filename, 'utf8'));
+  } catch {
+    console.warn('Optional ward office contacts could not be loaded');
+    return [];
+  }
+}
+const contacts = loadOfficeContacts();
 const officeDirectory = new Map((Array.isArray(contacts) ? contacts : []).filter((entry) => entry && typeof entry.ward_name === 'string')
   .map((entry) => [Number(entry.ward_no) + ':' + entry.ward_name.trim().toLowerCase(), entry]));
 const clean = (value) => typeof value === 'string' && value.trim() ? value.trim() : null;

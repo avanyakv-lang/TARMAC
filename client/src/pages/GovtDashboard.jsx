@@ -1,3 +1,4 @@
+import { OfficialBaseline } from '../components/govt/OfficialBaseline.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Plus, Radio, ShieldCheck } from 'lucide-react';
 import { api } from '../lib/citizenApi.js';
@@ -8,7 +9,7 @@ import { BengaluruMap } from '../components/govt/BengaluruMap.jsx';
 import { CopilotInspector } from '../components/govt/CopilotInspector.jsx';
 import { DigOnceModal } from '../components/govt/DigOnceModal.jsx';
 import { OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
-import { clusterName, ensureGovt, govtRequest } from '../components/govt/govtApi.js';
+import { clusterName, ensureGovt, govtRequest, signInGovernment } from '../components/govt/govtApi.js';
 import '../components/govt/govt.css';
 
 const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED', 'DEMO_RESET']);
@@ -19,8 +20,13 @@ function loadWards(layer) {
 }
 
 export function GovtDashboard({ session: initialSession }) {
+  const [view, setView] = useState('live');
   const [session, setSession] = useState(initialSession ?? null);
   const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [region, setRegion] = useState('');
+  const [regions, setRegions] = useState([]);
+  const [regionError, setRegionError] = useState(false);
   const [data, setData] = useState({ clusters: [], stats: null, health: null, zones: null });
   const [layers, setLayers] = useState({ ward: 'gba', clusters: true, zones: true });
   const [wards, setWards] = useState({});
@@ -38,13 +44,20 @@ export function GovtDashboard({ session: initialSession }) {
 
   const authenticate = useCallback(() => {
     setAuthError('');
-    if (initialSession) {
-      setSession(initialSession);
-      return;
-    }
-    ensureGovt().then(setSession).catch((failure) => setAuthError(failure.message));
-  }, [initialSession]);
-  useEffect(authenticate, [authenticate]);
+    ensureGovt({ allowDemo: data.health?.demo_mode === true }).then((value) => { if (value) setSession(value); })
+      .catch((failure) => setAuthError(failure.message));
+  }, [data.health?.demo_mode]);
+  useEffect(() => { if (data.health && !session) authenticate(); }, [data.health?.demo_mode, session, authenticate]);
+
+  async function login(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setAuthBusy(true);
+    setAuthError('');
+    try { setSession(await signInGovernment(form.get('name'), form.get('password'))); }
+    catch (failure) { setAuthError(failure.message); }
+    finally { setAuthBusy(false); }
+  }
 
   const refresh = useCallback(async () => {
     const state = requests.current;
@@ -85,7 +98,27 @@ export function GovtDashboard({ session: initialSession }) {
   }, []);
   useEffect(() => { loadBoundary(layers.ward); }, [layers.ward, loadBoundary]);
 
-  const { clusters, stats, health, zones } = data;
+  useEffect(() => {
+    const controller = new AbortController();
+    async function fetchRegions() {
+      const result = [];
+      for (let offset = 0; ; offset += 200) {
+        const page = await api('/regions?limit=200&offset=' + offset, { signal: controller.signal });
+        result.push(...page);
+        if (page.length < 200) break;
+      }
+      if (!controller.signal.aborted) setRegions(result);
+    }
+    fetchRegions().catch(() => { if (!controller.signal.aborted) setRegionError(true); });
+    return () => controller.abort();
+  }, []);
+
+  const { clusters: allClusters, stats, health, zones } = data;
+  const regionOptions = [...new Map([
+    ...allClusters.filter((item) => item.region_id).map((item) => [item.region_id, item.region_name]),
+    ...regions.map((item) => [item.id, item.name]),
+  ]).entries()].sort((a, b) => (a[1] ?? '').localeCompare(b[1] ?? ''));
+  const clusters = allClusters.filter((item) => !region || (region === 'unmapped' ? item.region_id == null : String(item.region_id) === region));
   const queue = clusters.filter(({ status }) => status !== 'closed');
   const listedCluster = clusters.find(({ id }) => id === selected) ?? queue.find(({ priority }) => priority === 'high') ?? queue[0];
   const detailId = listedCluster?.id;
@@ -97,7 +130,7 @@ export function GovtDashboard({ session: initialSession }) {
       .then((value) => { if (!controller.signal.aborted) setDetail({ id: detailId, value }); })
       .catch(() => { if (!controller.signal.aborted) setDetail(null); });
     return () => controller.abort();
-  }, [detailId, clusters]);
+  }, [detailId, allClusters]);
   const overdueCandidate = queue.find(({ status, priority, sla_escalated }) => status === 'pending_review' && priority === 'high' && !sla_escalated);
   const warrantyCandidate = queue.find(({ tender, milestones }) => tender?.status === 'warranty_hold' && milestones?.some((stage) => stage.stage === 'warranty_20' && stage.status === 'locked' && !stage.day50_ready))
     ?? queue.find(({ tender }) => tender?.status === 'warranty_hold');
@@ -135,62 +168,79 @@ export function GovtDashboard({ session: initialSession }) {
     } catch (failure) { setNotice(failure.message); }
     finally { setBusy(''); }
   }
-  return <div className="space-y-5">
-    <header className="grid items-start gap-4">
-      <div className="hardware-tile space-y-3 p-4">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
-          <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
-          01 Government Command
-        </p>
-        <h1 className="font-dot text-[1.65rem] font-bold uppercase leading-[1.08] tracking-[0.02em] text-white">
-          Bengaluru Road Ops <span className="text-[#ff4d2e]">(GBA / BBMP)</span>
-        </h1>
-        <div className="flex flex-wrap items-start gap-2 pt-1">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-100">
-            <ShieldCheck size={14} className="text-[#ff4d2e]" aria-hidden="true" />
-            {session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}
-          </span>
+  return <div className="space-y-5 sm:space-y-6">
+    <header className="grid items-start gap-4 xl:grid-cols-[1fr_auto]">
+      <div>
+        <p className="eyebrow mb-2">Government command dashboard</p>
+        <h1 className="page-title">Bengaluru Road Operations <span className="text-slate-600">(GBA / BBMP)</span></h1>
+        <div className="mt-4 flex flex-wrap items-start gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
           <SystemStatus health={health} transport={transport} refresh={refresh} />
         </div>
       </div>
-      {health?.demo_mode && <section className="hardware-tile p-4" aria-label="Demo Time-Warp">
-        <h2 className="mb-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Demo Time-Warp</h2>
+      {health?.demo_mode && <section className="frosted-chrome rounded-3xl p-3 xl:max-w-[30rem]" aria-label="Demo Time-Warp">
+        <h2 className="mb-2 px-1 text-xs font-bold text-slate-700">Demo Time-Warp</h2>
         <div className="flex flex-wrap gap-2">
           <GlowButton variant="secondary" disabled={!session || !overdueCandidate || !!busy} loading={busy === 'breach_sla'} onClick={() => warp('breach_sla', overdueCandidate)}>Fast-Forward +49h (SLA Escalation)</GlowButton>
           <GlowButton variant="secondary" disabled={!session || !warrantyCandidate || !!busy} loading={busy === 'jump_day_50'} onClick={() => warp('jump_day_50', warrantyCandidate)}>Jump to Day 50 (Warranty Audit)</GlowButton>
         </div>
-        {health.demo_reset_available && <GlowButton variant="ghost" className="mt-1.5 font-mono text-[11px] uppercase tracking-wider" disabled={!session || !!busy} loading={busy === 'reset'} onClick={resetDemo}>Reset Demo Data</GlowButton>}
-        {notice && <p role="status" className="mt-2 font-mono text-xs text-zinc-200">{notice}</p>}
-        {ready.length > 0 && <p className="mt-2 font-mono text-xs font-semibold text-emerald-300">Day-50 check-in open · {ready.map(clusterName).join(', ')}</p>}
+        {health.demo_reset_available && <GlowButton variant="ghost" className="mt-1 text-xs" disabled={!session || !!busy} loading={busy === 'reset'} onClick={resetDemo}>Reset Demo Data</GlowButton>}
+        {notice && <p role="status" className="mt-2 text-xs font-semibold text-slate-700">{notice}</p>}
+        {ready.length > 0 && <p className="mt-2 text-xs font-semibold text-emerald-800">Day-50 check-in open · {ready.map(clusterName).join(', ')}</p>}
       </section>}
     </header>
-    {(error || authError) && <div role="alert" className="hardware-tile flex flex-wrap items-center gap-3 border-amber-400/35 p-3 font-mono text-xs text-amber-200">
+    {!session && health?.demo_mode === false && <GlassCard className="p-4 sm:p-5">
+      <form className="flex flex-wrap items-end gap-3" onSubmit={login}>
+        <label className="grid gap-1 text-sm font-semibold">Government account
+          <input required name="name" autoComplete="username" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-ink dark:border-white/10 dark:bg-slate-900" />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Password
+          <input required name="password" type="password" autoComplete="current-password" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-ink dark:border-white/10 dark:bg-slate-900" />
+        </label>
+        <GlowButton type="submit" loading={authBusy}>Sign in</GlowButton>
+        {authError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{authError}</p>}
+      </form>
+    </GlassCard>}
+    {(error || (authError && health?.demo_mode)) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
       {authError ? 'Government sign-in · ' + authError : error}<GlowButton variant="secondary" onClick={authError ? authenticate : refresh}>Retry</GlowButton>
     </div>}
+    <nav className="flex flex-wrap gap-2" aria-label="Government dashboard views">
+      <GlowButton variant={view === 'live' ? 'primary' : 'secondary'} aria-pressed={view === 'live'} onClick={() => setView('live')}>Live operations</GlowButton>
+      <GlowButton variant={view === 'archive' ? 'primary' : 'secondary'} aria-pressed={view === 'archive'} onClick={() => { setView('archive'); setEditing(false); }}>Official Sahaaya Baseline</GlowButton>
+    </nav>
+    {view === 'archive' ? <OfficialBaseline key={session?.user.id ?? 'signed-out'} session={session} /> : <>
     <OperationsMetrics stats={stats} />
-    <div className="grid items-start gap-4">
-      <GlassCard className="space-y-3 overflow-hidden p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-dot text-lg font-bold uppercase tracking-[0.03em] text-white">Ward activity map</h2>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.48fr)_minmax(0,1fr)]">
+      <GlassCard className="space-y-3 overflow-hidden p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold tracking-tight">Ward activity map</h2>
           <GlowButton variant="secondary" disabled={!session} onClick={() => setEditing(true)}><Plus size={15} aria-hidden="true" /> Add Dig-Once Utility Zone</GlowButton>
         </div>
-        {wardError && <div role="alert" className="flex items-center gap-2 font-mono text-xs text-rose-300">{wardError}<GlowButton variant="secondary" onClick={() => loadBoundary(layers.ward)}>Retry</GlowButton></div>}
-        {wards[layers.ward] && <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-400" aria-live="polite">{wards[layers.ward].features.length} ward boundaries loaded</p>}
+        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">Region / Ward
+          <select value={region} onChange={(event) => { setRegion(event.target.value); setSelected(null); setFocus(null); }}
+            className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100">
+            <option value="">All regions</option><option value="unmapped">Unmapped / External</option>
+            {regionOptions.map(([id, name]) => <option key={id} value={String(id)}>{name}</option>)}
+          </select>
+        </label>
+        {regionError && <p role="status" className="text-xs text-slate-600">Some region options could not be loaded.</p>}
+        {wardError && <div role="alert" className="flex items-center gap-2 text-sm text-rose-800">{wardError}<GlowButton variant="secondary" onClick={() => loadBoundary(layers.ward)}>Retry</GlowButton></div>}
+        {wards[layers.ward] && <p className="text-xs font-semibold text-slate-600" aria-live="polite">{wards[layers.ward].features.length} ward boundaries loaded</p>}
         <BengaluruMap {...{ layers, setLayers, zones, clusters, focus }} wards={wards[layers.ward]} onSelect={selectFromMap} />
-        <h3 className="pt-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Active clusters</h3>
-        <ul className="max-h-64 space-y-1.5 overflow-auto">
-          {queue.map((item) => <li key={item.id}><button type="button" aria-pressed={item.id === cluster?.id} onClick={() => select(item, true)} className={'flex min-h-10 w-full flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left font-mono text-xs font-semibold transition-colors ' + (item.id === cluster?.id ? 'border-[#ff4d2e]/60 bg-[#ff4d2e]/15 text-white' : 'border-white/[0.06] bg-white/[0.03] text-zinc-300 hover:border-white/20')}>
+        <h3 className="pt-1 text-sm font-bold">Active clusters</h3>
+        <ul className="max-h-64 space-y-1 overflow-auto">
+          {queue.map((item) => <li key={item.id}><button type="button" aria-pressed={item.id === cluster?.id} onClick={() => select(item, true)} className={'flex min-h-10 w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold ' + (item.id === cluster?.id ? 'bg-blue-100 text-blue-900' : 'bg-slate-50 text-slate-700')}>
             <span>{clusterName(item)}</span><span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>{item.sla_escalated ? 'SLA escalated' : item.priority} · {item.upvote_count} upvotes</span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2 py-0.5 font-mono text-[10px] tabular-nums text-zinc-200"><Camera size={11} aria-hidden="true" />{item.photo_count ?? 0} {(item.photo_count ?? 0) === 1 ? 'photo' : 'photos'}</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 font-mono tabular-nums dark:bg-slate-800 dark:text-slate-200"><Camera size={12} aria-hidden="true" />{item.photo_count ?? 0} {(item.photo_count ?? 0) === 1 ? 'photo' : 'photos'}</span>
             </span>
           </button></li>)}
         </ul>
       </GlassCard>
-      <div ref={inspector} className="min-w-0 scroll-mt-36">
-        <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={clusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
+      <div ref={inspector} className="min-w-0 scroll-mt-36 lg:scroll-mt-24">
+        <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={allClusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>
+    </>}
     {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}
   </div>;
 }

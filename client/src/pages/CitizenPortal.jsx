@@ -33,7 +33,10 @@ function remember(key, value) {
 
 export function CitizenPortal({ session }) {
   const [language, setLanguage] = useState(() => readPreference('language', 'en') === 'kn' ? 'kn' : 'en');
-  const [compact, setCompact] = useState(() => readPreference('view', 'mobile') === 'mobile');
+  const [compact, setCompact] = useState(() => {
+    if (isAndroidApp) return false;
+    return readPreference('view', 'mobile') === 'mobile';
+  });
   const [camera, setCamera] = useState(null);
   const [auditResults, setAuditResults] = useState({});
 
@@ -156,9 +159,9 @@ export function CitizenPortal({ session }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AccountChip session={session} />
-            <button type="button" onClick={toggleView} className="hardware-tile hidden min-h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-200 lg:inline-flex">
+            {!isAndroidApp && <button type="button" onClick={toggleView} className="hardware-tile hidden min-h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-200 lg:inline-flex">
               <Smartphone size={13} aria-hidden="true" />{compact ? t.wideView : t.mobileView}
-            </button>
+            </button>}
           </div>
         </header>
 

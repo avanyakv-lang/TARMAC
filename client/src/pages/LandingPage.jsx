@@ -10,7 +10,7 @@ import { useToast } from '../components/ui/ToastProvider.jsx';
 
 const portals = [
   { name: 'Citizen PWA', code: '01', path: '/citizen', chromeCamera: true, copy: 'Capture road damage on site and track the repair, public spending, and Day-50 audit.' },
-  { name: 'GBA / BBMP Command', code: '02', path: '/govt', icon: Landmark, copy: 'Review ward clusters, coordinate utility digs, and sign off on transparently ranked tenders.', login: () => ensureGovt({ force: true }) },
+  { name: 'GBA / BBMP Command', code: '02', path: '/govt', icon: Landmark, copy: 'Review ward clusters, coordinate utility digs, and sign off on transparently ranked tenders.', login: () => ensureGovt({ allowDemo: true }) },
   { name: 'Contractor Portal', code: '03', path: '/contractor', icon: HardHat, copy: 'Compare micro-tenders, preview your bid score, and verify repairs with before and after proof.' },
 ];
 const steps = ['Camera-Lock Capture', '40m Elevation Clustering', 'Agnes AI Rate-Card Brief', 'Human Ward Sign-Off', '60/25/15 Anti-Collusion Bid', 'Real Pixel Proof Match', '30/50/20 Warranty Escrow'];
@@ -39,7 +39,15 @@ export function LandingPage() {
   }, [live]);
 
   async function launch(portal) {
-    navigate(portal.path);
+    if (!portal.login || health?.demo_mode !== true) { navigate(portal.path); return; }
+    setBusy(portal.path);
+    try {
+      const { user } = await portal.login();
+      notify({ title: portal.name + ' opened', message: 'Signed in as ' + user.name, tone: 'success' });
+      navigate(portal.path);
+    } catch (error) {
+      notify({ title: 'Demo sign-in unavailable', message: error.message, tone: 'error' });
+    } finally { setBusy(''); }
   }
 
   const providers = health?.provider_status;

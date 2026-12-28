@@ -12,5 +12,5 @@ export function envFlag(name, fallback) {
   const value = process.env[name]?.trim().toLowerCase();
   if (!value) return fallback;
   if (value === 'true' || value === 'false') return value === 'true';
-  throw new Error(name + ' must be true or false');
+  throw Object.assign(new Error(name + ' must be true or false'), { code: 'INVALID_ENV_FLAG' });
 }

@@ -62,7 +62,7 @@ export function flushReports(user, send, canRetry, onSynced) {
           onSynced(result);
         } catch (error) {
           if (canRetry(error)) break;
-          await run('readwrite', (store) => store.put({ ...item, error: error.status || 400, expired: /timestamp is outside/.test(error.message) }));
+          await run('readwrite', (store) => store.put({ ...item, error: error.status || 400, message: error.message }));
         }
       }
     })().finally(() => { flushPromise = undefined; });

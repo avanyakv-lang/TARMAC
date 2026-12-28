@@ -1,3 +1,4 @@
+import { isAndroidApp } from '../utils/platform.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BriefcaseBusiness, ClipboardList, House, LockKeyhole, Smartphone } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -5,6 +6,7 @@ import { authenticateAccount } from '../lib/accountApi.js';
 import { AccountChip } from '../components/auth/AuthWindow.jsx';
 import '../components/contractor/contractor.css';
 import { api } from '../lib/citizenApi.js';
+import { uploadMedia } from '../lib/uploadMedia.js';
 import { contractorProfiles, contractorRequest } from '../lib/contractorApi.js';
 import { useCivicSocket } from '../lib/civicSocket.js';
 import { BidLeaderboard, BidModal } from '../components/contractor/BidModal.jsx';
@@ -34,7 +36,8 @@ const dock = [
 export function ContractorPortal({ session }) {
   const { hash } = useLocation();
   const [compact, setCompact] = useState(() => {
-    try { return localStorage.getItem('tarmac.contractor.view') !== 'desktop'; } catch { return true; }
+    if (isAndroidApp) return false;
+    try { return localStorage.getItem('tarmac.contractor.view') === 'mobile'; } catch { return false; }
   });
 
   function toggleView() {
@@ -108,7 +111,12 @@ export function ContractorPortal({ session }) {
   const bidTender = market?.tenders.find(({ id }) => id === bidId);
   const bidding = bidTender ? market.clusters[bidTender.cluster_id]?.ranked_bids ?? noBids : noBids;
 
-  async function submitBid(body) {
+  async function submitBid(body, file) {
+    if (file) {
+      const { inline, ...upload } = await uploadMedia(session, file.blob, 'quotations');
+      body = { ...body, quotation_filename: file.filename, quotation_mime_type: file.mime,
+        ...(inline ? { quotation_file_data: inline } : { quotation_upload: upload }) };
+    }
     const result = await contractorRequest(session, '/tenders/' + bidTender.id + '/bids', { body, timeout: 38000 });
     const ranked = [...result.bids].sort((a, b) => b.composite_score - a.composite_score || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
     const rank = ranked.findIndex(({ id }) => id === result.bid.id) + 1;
@@ -134,7 +142,7 @@ export function ContractorPortal({ session }) {
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <AccountChip session={session} />
-        <GlowButton className="hidden sm:inline-flex" variant="secondary" aria-pressed={compact} onClick={toggleView}><Smartphone size={16} aria-hidden="true" />{compact ? 'Desktop View' : 'Mobile View'}</GlowButton>
+        {!isAndroidApp && <GlowButton className="hidden sm:inline-flex" variant="secondary" aria-pressed={compact} onClick={toggleView}><Smartphone size={16} aria-hidden="true" />{compact ? 'Desktop View' : 'Mobile View'}</GlowButton>}
       </div>
       {session.user.demo && <div className="flex flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-black/35 p-1.5" role="group" aria-label="Demo contractor">
         {contractorProfiles.map(({ email, name }) => <GlowButton key={email} variant={session?.user.email === email ? 'primary' : 'secondary'} disabled={!!switching}

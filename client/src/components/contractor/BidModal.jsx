@@ -71,8 +71,7 @@ export function BidModal({ tender, user, bids, submit, close, demoMode, compact 
     try {
       await submit({
         bid_price: amount, timeline_days: duration, quotation_notes: notes.trim(),
-        ...(file && { quotation_filename: file.filename, quotation_mime_type: file.mime, quotation_file_data: file.data }),
-      });
+      }, file);
       close();
     }
     catch (failure) { setError(failure.message); }

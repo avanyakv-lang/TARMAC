@@ -1,3 +1,4 @@
+import { isAndroidApp } from '../../utils/platform.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const initial = { stream: null, camera: 'idle', cameraError: null, gps: null, gpsError: false, bearing: null, gyro: false };
@@ -96,16 +97,22 @@ export function useCaptureDevice() {
       window.removeEventListener('devicemotion', onMotion);
     };
 
-    startCamera();
-    if (navigator.geolocation) {
-      active.watch = navigator.geolocation.watchPosition(({ coords, timestamp }) => {
-        if (active.session === session) {
-          update({ gps: gpsFix(coords, timestamp), gpsError: false });
-        }
-      }, () => {
-        if (active.session === session) update({ gpsError: true });
-      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
-    } else update({ gpsError: true });
+    // The Android permission launcher can only handle one system prompt at a time.
+    const cameraRequest = startCamera();
+    function trackLocation() {
+      if (active.session !== session) return;
+      if (navigator.geolocation) {
+        active.watch = navigator.geolocation.watchPosition(({ coords, timestamp }) => {
+          if (active.session === session) {
+            update({ gps: gpsFix(coords, timestamp), gpsError: false });
+          }
+        }, () => {
+          if (active.session === session) update({ gpsError: true, gps: null });
+        }, { enableHighAccuracy: true, maximumAge: isAndroidApp ? 5000 : 0, timeout: isAndroidApp ? 8000 : 15000 });
+      } else update({ gpsError: true });
+    }
+    if (isAndroidApp) Promise.resolve(cameraRequest).then(trackLocation);
+    else trackLocation();
   }, [release, startCamera, update]);
 
   const refreshGps = useCallback(() => new Promise((resolve, reject) => {

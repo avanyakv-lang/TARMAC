@@ -1,15 +1,17 @@
+import { readOfficialArchive } from './officialArchiveQueries.js';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { changesFor, criteriaFor, fieldsFor, newRow, presentRow, toRecordId } from './ledger.js';
 import { wardCandidates } from './reference.js';
+import { duringStartup, logStartupFailure } from '../config/startup.js';
 
 const { Pool } = pg;
 const lockNamespace = 1413567053;
 const elevationLocks = { ground: 10, flyover: 11, underpass: 12 };
 
 export function postgresPoolOptions(databaseUrl) {
-  if (!databaseUrl?.trim()) throw new Error('DATABASE_URL is required for PostgreSQL storage');
+  if (!databaseUrl?.trim()) throw Object.assign(new Error('DATABASE_URL is required for PostgreSQL storage'), { code: 'DATABASE_URL_REQUIRED' });
   const url = new URL(databaseUrl);
   const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname);
   const sslmode = url.searchParams.get('sslmode');
@@ -29,10 +31,10 @@ export function postgresPoolOptions(databaseUrl) {
 }
 
 export async function openPostgresStore({ databaseUrl, clock }) {
-  const pool = new Pool(postgresPoolOptions(databaseUrl));
+  const pool = await duringStartup('configure_database', () => new Pool(postgresPoolOptions(databaseUrl)));
 
-  async function run(operation) {
-    const client = await pool.connect();
+  async function run(operation, startup = false) {
+    const client = startup ? await duringStartup('database_connect', () => pool.connect()) : await pool.connect();
     let releaseError;
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
@@ -52,20 +54,25 @@ export async function openPostgresStore({ databaseUrl, clock }) {
   }
 
   // Route all otherwise-idle connection errors through the pool error listener.
-  pool.on('error', (error) => console.error('TARMAC PostgreSQL connection error:', error.message));
+  pool.on('error', (error) => logStartupFailure(error, { init_stage: 'database_connection', error_code: error.code ?? 'PG_ERROR' }));
 
   try {
-    const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
-    await run(async (client) => {
+    const schema = await duringStartup('load_schema', () => readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+    await duringStartup('migrate_schema', () => run(async (client) => {
       await lock(client, 0);
       await client.query('CREATE TABLE IF NOT EXISTS tarmac_schema_versions (version text PRIMARY KEY)');
       const version = createHash('sha256').update(schema).digest('hex');
       const applied = await client.query('SELECT 1 FROM tarmac_schema_versions WHERE version = $1', [version]);
       if (!applied.rowCount) {
-        await client.query(schema);
+        try {
+          await client.query(schema);
+        } catch (error) {
+          if (error.code === 'PZ001') Object.assign(error, { initStage: 'enable_postgis', code: 'POSTGIS_UNAVAILABLE' });
+          throw error;
+        }
         await client.query('INSERT INTO tarmac_schema_versions (version) VALUES ($1)', [version]);
       }
-    });
+    }, true));
   } catch (error) {
     await pool.end();
     throw error;
@@ -73,6 +80,17 @@ export async function openPostgresStore({ databaseUrl, clock }) {
 
   return {
     mode: 'postgres',
+    async officialArchive(view, filters) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        await client.query("SET LOCAL statement_timeout = '15s'");
+        const result = await readOfficialArchive(client, view, filters);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    },
     transaction: (operation) => run((client) => operation(postgresTransaction(client, clock().toISOString()))),
     close: () => pool.end(),
   };
@@ -83,6 +101,7 @@ function postgresTransaction(client, now) {
     now,
     lockSeed: () => lock(client, 1),
     lockWorkflow: () => lock(client, 2),
+    lockRegistration: () => lock(client, 3),
     lockClustering: (elevation) => lock(client, elevationLocks[elevation]),
     async get(table, id) {
       const columns = projection(table);
@@ -105,9 +124,10 @@ function postgresTransaction(client, now) {
     },
     async clusterPhotoSummaries() {
       const { rows } = await client.query(
-        "SELECT cluster_id, COUNT(*)::integer AS photo_count, (array_agg("
+        "SELECT cluster_id, SUM(COALESCE(photos.total, 1))::integer AS photo_count, (array_agg("
         + mediaSql("image_data_url", "/api/media/reports/") + " ORDER BY created_at DESC, id DESC))[1] AS thumbnail_url"
-        + " FROM reports WHERE cluster_id IS NOT NULL AND image_data_url <> '' GROUP BY cluster_id",
+        + " FROM reports LEFT JOIN (SELECT report_id, COUNT(*) AS total FROM report_photos GROUP BY report_id) photos ON photos.report_id = reports.id"
+        + " WHERE cluster_id IS NOT NULL AND image_data_url <> '' GROUP BY cluster_id",
       );
       return rows;
     },
@@ -139,13 +159,52 @@ function postgresTransaction(client, now) {
       );
       return presentRow(table, rows[0]);
     },
-    async findNearestCluster(lat, lng, elevation, radius) {
+    regionAt: async (lat, lng) => (await client.query(
+      'SELECT id, code, name, authority, zone_or_corp, city, state, country FROM regions WHERE is_active'
+      + ' AND ST_Contains(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)) ORDER BY ST_Area(geom), id LIMIT 1', [lng, lat],
+    )).rows[0] ?? null,
+    async listRegions(search, limit, offset) {
+      const { rows } = await client.query(`
+        SELECT id, code, name, authority, zone_or_corp, city, state, country,
+          ARRAY[ST_Y(ST_PointOnSurface(geom)), ST_X(ST_PointOnSurface(geom))] AS centroid,
+          ARRAY[ST_XMin(geom), ST_YMin(geom), ST_XMax(geom), ST_YMax(geom)] AS bounds
+        FROM regions WHERE is_active AND ($1 = '' OR strpos(lower(concat_ws(' ', name, code, city, zone_or_corp)), lower($1)) > 0)
+        ORDER BY name, id LIMIT $2 OFFSET $3`, [search, limit, offset]);
+      return rows;
+    },
+    async importRegion(region) {
+      const { geometry, ...properties } = region;
+      await client.query(`
+        INSERT INTO regions (code, name, authority, zone_or_corp, city, state, country, geom)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,
+          ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($8),4326)),3)))
+        ON CONFLICT (code) DO UPDATE SET name=excluded.name, authority=excluded.authority,
+          zone_or_corp=excluded.zone_or_corp, city=excluded.city, state=excluded.state,
+          country=excluded.country, geom=excluded.geom, is_active=true`,
+      [properties.code, properties.name, properties.authority, properties.zone_or_corp,
+        properties.city, properties.state, properties.country, JSON.stringify(geometry)]);
+    },
+    async getGeocode(key) {
+      const { rows } = await client.query('SELECT result FROM geocode_cache WHERE key=$1 AND expires_at > clock_timestamp()', [key]);
+      return rows[0]?.result;
+    },
+    async saveGeocode(key, result, ttl) {
+      await client.query('DELETE FROM geocode_cache WHERE expires_at <= clock_timestamp()');
+      await client.query(`
+        INSERT INTO geocode_cache (key,result,expires_at) VALUES ($1,$2,clock_timestamp() + $3 * interval '1 millisecond')
+        ON CONFLICT (key) DO UPDATE SET result=excluded.result, expires_at=excluded.expires_at`, [key, result, ttl]);
+    },
+    async tryGeocoderLock() {
+      const { rows } = await client.query('SELECT pg_try_advisory_xact_lock($1, $2) AS locked', [lockNamespace, 4]);
+      return rows[0].locked;
+    },
+    async findNearestCluster(lat, lng, elevation, radius, region, defect) {
       const { rows } = await client.query(
         'SELECT ' + projection('clusters') + ' FROM clusters'
-        + " WHERE status <> 'closed' AND elevation_type = $3"
+        + " WHERE status <> 'closed' AND elevation_type = $3 AND ($6::text IS NULL OR (region_id IS NOT DISTINCT FROM $5::integer AND (defect_type = $6 OR defect_type IS NULL)))"
         + ' AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $4, false)'
         + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), id LIMIT 1',
-        [lng, lat, elevation, radius],
+        [lng, lat, elevation, radius, region ?? null, defect ?? null],
       );
       return presentRow('clusters', rows[0]);
     },
@@ -170,15 +229,16 @@ function postgresTransaction(client, now) {
 
 function projection(table, mediaLinks = false) {
   const urls = mediaLinks && mediaPaths[table];
-  const omitted = mediaLinks && table === 'bids' ? new Set(['quotation_file_data', 'quotation_extracted_text', 'quotation_analysis_json']) : null;
+  const omitted = mediaLinks && table === 'bids' ? new Set(['quotation_file_data', 'quotation_object', 'quotation_extracted_text', 'quotation_analysis_json']) : null;
   return Object.keys(fieldsFor(table)).filter((field) => !omitted?.has(field)).map((field) => urls?.[field]
-    ? mediaSql(field, urls[field], field === 'image_data_url' ? '' : proofSide[field]) + ' AS ' + field
+    ? mediaSql(field, urls[field], proofSide[field] ?? '') + ' AS ' + field
     : field).join(', ');
 }
 
 const proofSide = { before_image_url: '/before', after_image_url: '/after', day50_citizen_photo: '/warranty' };
 const mediaPaths = {
-  reports: { image_data_url: '/api/media/reports/' },
+  reports: { image_data_url: '/api/media/reports/', photo_url: '/api/media/reports/' },
+  report_photos: { photo_url: '/api/media/report-photos/' },
   milestones: Object.fromEntries(Object.keys(proofSide).map((field) => [field, '/api/media/milestones/'])),
 };
 

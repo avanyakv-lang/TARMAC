@@ -1,4 +1,36 @@
-CREATE EXTENSION IF NOT EXISTS postgis;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') THEN
+    BEGIN
+      CREATE EXTENSION IF NOT EXISTS postgis;
+    EXCEPTION WHEN insufficient_privilege OR undefined_file OR feature_not_supported THEN
+      RAISE EXCEPTION USING ERRCODE = 'PZ001',
+        MESSAGE = 'PostGIS is required. Enable it on the target database as an authorized role.',
+        DETAIL = SQLERRM;
+    END;
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS regions (
+  id serial PRIMARY KEY,
+  code text NOT NULL UNIQUE,
+  name text NOT NULL,
+  authority text NOT NULL,
+  zone_or_corp text,
+  city text,
+  state text,
+  country text NOT NULL DEFAULT 'IN',
+  geom geometry(MultiPolygon, 4326) NOT NULL,
+  is_active boolean NOT NULL DEFAULT true
+);
+CREATE INDEX IF NOT EXISTS idx_regions_geom ON regions USING gist (geom);
+
+CREATE TABLE IF NOT EXISTS geocode_cache (
+  key text PRIMARY KEY,
+  result jsonb NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_geocode_cache_expiry ON geocode_cache (expires_at);
 
 CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -16,7 +48,13 @@ ALTER TABLE users
   ADD COLUMN IF NOT EXISTS phone text,
   ADD COLUMN IF NOT EXISTS address text,
   ADD COLUMN IF NOT EXISTS password_hash text;
-CREATE UNIQUE INDEX IF NOT EXISTS users_role_normalized_name_idx ON users (role, lower(trim(name)));
+DO $$
+BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS users_role_normalized_name_idx ON users (role, lower(trim(name)));
+EXCEPTION WHEN unique_violation THEN
+  -- Legacy accounts remain intact. Registration also checks under an advisory lock.
+  RAISE WARNING 'Legacy duplicate account names prevented the normalized-name index from being created';
+END $$;
 CREATE INDEX IF NOT EXISTS users_normalized_name_idx ON users (lower(trim(name)));
 
 CREATE TABLE IF NOT EXISTS clusters (
@@ -64,6 +102,43 @@ CREATE TABLE IF NOT EXISTS reports (
   cluster_id uuid REFERENCES clusters(id),
   created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS report_photos (
+  id uuid PRIMARY KEY,
+  report_id uuid NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  object_key text UNIQUE,
+  photo_url text NOT NULL,
+  sha256_hash text NOT NULL,
+  mime_type text NOT NULL,
+  bytes integer NOT NULL CHECK (bytes BETWEEN 1 AND 5242880),
+  capture_source text NOT NULL CHECK (capture_source IN ('live_camera', 'gallery_upload')),
+  captured_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_report_photos_report ON report_photos (report_id);
+ALTER TABLE reports
+  ADD COLUMN IF NOT EXISTS region_id integer REFERENCES regions(id),
+  ADD COLUMN IF NOT EXISTS region_name text,
+  ADD COLUMN IF NOT EXISTS region_status text,
+  ADD COLUMN IF NOT EXISTS description text,
+  ADD COLUMN IF NOT EXISTS locality text,
+  ADD COLUMN IF NOT EXISTS city text,
+  ADD COLUMN IF NOT EXISTS state text,
+  ADD COLUMN IF NOT EXISTS formatted_address text,
+  ADD COLUMN IF NOT EXISTS address_status text,
+  ADD COLUMN IF NOT EXISTS gps_accuracy_m numeric,
+  ADD COLUMN IF NOT EXISTS gps_precision_flag text,
+  ADD COLUMN IF NOT EXISTS timestamp_flag text,
+  ADD COLUMN IF NOT EXISTS capture_source text,
+  ADD COLUMN IF NOT EXISTS captured_at timestamptz,
+  ADD COLUMN IF NOT EXISTS server_received_at timestamptz,
+  ADD COLUMN IF NOT EXISTS photo_url text;
+ALTER TABLE clusters
+  ADD COLUMN IF NOT EXISTS region_id integer REFERENCES regions(id),
+  ADD COLUMN IF NOT EXISTS region_name text,
+  ADD COLUMN IF NOT EXISTS region_status text,
+  ADD COLUMN IF NOT EXISTS defect_type text;
+CREATE INDEX IF NOT EXISTS idx_clusters_region ON clusters (region_id);
 
 CREATE TABLE IF NOT EXISTS tenders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -168,6 +243,7 @@ ALTER TABLE reports ADD COLUMN IF NOT EXISTS watermark_hash text;
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_filename text;
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_mime_type text;
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_file_data text;
+ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_object jsonb;
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_extracted_text text;
 ALTER TABLE bids ADD COLUMN IF NOT EXISTS quotation_analysis_json jsonb;
 ALTER TABLE tenders ADD COLUMN IF NOT EXISTS quotation_comparison_json jsonb;
@@ -204,3 +280,21 @@ BEGIN
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS milestones_razorpay_order_idx ON milestones (razorpay_order_id)
   WHERE razorpay_order_id IS NOT NULL;
+
+-- Official Sahaaya historical archive: additive DDL only, never a cold-start import.
+CREATE TABLE IF NOT EXISTS official_grievances_archive (
+ complaint_id text PRIMARY KEY, category text, sub_category text, grievance_date timestamptz,
+ zone_name text, ward_name text, grievance_mode text, grievance_status text, staff_remarks text,
+ staff_designation text, rating smallint CHECK (rating BETWEEN 1 AND 5),
+ matched_region_id integer REFERENCES regions(id) ON DELETE SET NULL,
+ source text NOT NULL DEFAULT 'BSCL / Mahiti Kanaja (Sahaaya 2.0)', imported_at timestamptz NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_oga_ward_cat_status ON official_grievances_archive (ward_name,category,grievance_status);
+CREATE INDEX IF NOT EXISTS idx_oga_date ON official_grievances_archive (grievance_date DESC);
+CREATE INDEX IF NOT EXISTS idx_oga_zone ON official_grievances_archive (zone_name);
+CREATE INDEX IF NOT EXISTS idx_oga_region ON official_grievances_archive (matched_region_id);
+CREATE TABLE IF NOT EXISTS official_archive_imports (
+ id bigserial PRIMARY KEY, source_file text NOT NULL, filter_applied jsonb NOT NULL,
+ rows_parsed bigint NOT NULL, rows_upserted bigint NOT NULL, invalid_dates_nulled bigint NOT NULL,
+ pii_fields_omitted jsonb NOT NULL, imported_at timestamptz NOT NULL DEFAULT NOW()
+);
