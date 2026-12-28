@@ -131,50 +131,59 @@ export function GovtDashboard() {
     } catch (failure) { setNotice(failure.message); }
     finally { setBusy(''); }
   }
-  return <div className="space-y-5 sm:space-y-6">
-    <header className="grid items-start gap-4 xl:grid-cols-[1fr_auto]">
-      <div>
-        <p className="eyebrow mb-2">Government command dashboard</p>
-        <h1 className="page-title">Bengaluru Road Operations <span className="text-slate-600">(GBA / BBMP)</span></h1>
-        <div className="mt-4 flex flex-wrap items-start gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
+  return <div className="space-y-5">
+    <header className="grid items-start gap-4">
+      <div className="hardware-tile space-y-3 p-4">
+        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+          <span className="signal-dot mr-2 align-middle" aria-hidden="true" />
+          01 Government Command
+        </p>
+        <h1 className="font-dot text-[1.65rem] font-bold uppercase leading-[1.08] tracking-[0.02em] text-white">
+          Bengaluru Road Ops <span className="text-[#ff4d2e]">(GBA / BBMP)</span>
+        </h1>
+        <div className="flex flex-wrap items-start gap-2 pt-1">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-100">
+            <ShieldCheck size={14} className="text-[#ff4d2e]" aria-hidden="true" />
+            {session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}
+          </span>
           <SystemStatus health={health} transport={transport} refresh={refresh} />
         </div>
       </div>
-      {health?.demo_mode && <section className="frosted-chrome rounded-3xl p-3 xl:max-w-[30rem]" aria-label="Demo Time-Warp">
-        <h2 className="mb-2 px-1 text-xs font-bold text-slate-700">Demo Time-Warp</h2>
+      {health?.demo_mode && <section className="hardware-tile p-4" aria-label="Demo Time-Warp">
+        <h2 className="mb-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Demo Time-Warp</h2>
         <div className="flex flex-wrap gap-2">
           <GlowButton variant="secondary" disabled={!session || !overdueCandidate || !!busy} loading={busy === 'breach_sla'} onClick={() => warp('breach_sla', overdueCandidate)}>Fast-Forward +49h (SLA Escalation)</GlowButton>
           <GlowButton variant="secondary" disabled={!session || !warrantyCandidate || !!busy} loading={busy === 'jump_day_50'} onClick={() => warp('jump_day_50', warrantyCandidate)}>Jump to Day 50 (Warranty Audit)</GlowButton>
         </div>
-        {health.demo_reset_available && <GlowButton variant="ghost" className="mt-1 text-xs" disabled={!session || !!busy} loading={busy === 'reset'} onClick={resetDemo}>Reset Demo Data</GlowButton>}
-        {notice && <p role="status" className="mt-2 text-xs font-semibold text-slate-700">{notice}</p>}
-        {ready.length > 0 && <p className="mt-2 text-xs font-semibold text-emerald-800">Day-50 check-in open · {ready.map(clusterName).join(', ')}</p>}
+        {health.demo_reset_available && <GlowButton variant="ghost" className="mt-1.5 font-mono text-[11px] uppercase tracking-wider" disabled={!session || !!busy} loading={busy === 'reset'} onClick={resetDemo}>Reset Demo Data</GlowButton>}
+        {notice && <p role="status" className="mt-2 font-mono text-xs text-zinc-200">{notice}</p>}
+        {ready.length > 0 && <p className="mt-2 font-mono text-xs font-semibold text-emerald-300">Day-50 check-in open · {ready.map(clusterName).join(', ')}</p>}
       </section>}
     </header>
-    {(error || authError) && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+    {(error || authError) && <div role="alert" className="hardware-tile flex flex-wrap items-center gap-3 border-amber-400/35 p-3 font-mono text-xs text-amber-200">
       {authError ? 'Government sign-in · ' + authError : error}<GlowButton variant="secondary" onClick={authError ? authenticate : refresh}>Retry</GlowButton>
     </div>}
     <OperationsMetrics stats={stats} />
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.48fr)_minmax(0,1fr)]">
-      <GlassCard className="space-y-3 overflow-hidden p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold tracking-tight">Ward activity map</h2>
+    <div className="grid items-start gap-4">
+      <GlassCard className="space-y-3 overflow-hidden p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-dot text-lg font-bold uppercase tracking-[0.03em] text-white">Ward activity map</h2>
           <GlowButton variant="secondary" disabled={!session} onClick={() => setEditing(true)}><Plus size={15} aria-hidden="true" /> Add Dig-Once Utility Zone</GlowButton>
         </div>
-        {wardError && <div role="alert" className="flex items-center gap-2 text-sm text-rose-800">{wardError}<GlowButton variant="secondary" onClick={() => loadBoundary(layers.ward)}>Retry</GlowButton></div>}
-        {wards[layers.ward] && <p className="text-xs font-semibold text-slate-600" aria-live="polite">{wards[layers.ward].features.length} ward boundaries loaded</p>}
+        {wardError && <div role="alert" className="flex items-center gap-2 font-mono text-xs text-rose-300">{wardError}<GlowButton variant="secondary" onClick={() => loadBoundary(layers.ward)}>Retry</GlowButton></div>}
+        {wards[layers.ward] && <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-400" aria-live="polite">{wards[layers.ward].features.length} ward boundaries loaded</p>}
         <BengaluruMap {...{ layers, setLayers, zones, clusters, focus }} wards={wards[layers.ward]} onSelect={selectFromMap} />
-        <h3 className="pt-1 text-sm font-bold">Active clusters</h3>
-        <ul className="max-h-64 space-y-1 overflow-auto">
-          {queue.map((item) => <li key={item.id}><button type="button" aria-pressed={item.id === cluster?.id} onClick={() => select(item, true)} className={'flex min-h-10 w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold ' + (item.id === cluster?.id ? 'bg-blue-100 text-blue-900' : 'bg-slate-50 text-slate-700')}>
+        <h3 className="pt-1 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">Active clusters</h3>
+        <ul className="max-h-64 space-y-1.5 overflow-auto">
+          {queue.map((item) => <li key={item.id}><button type="button" aria-pressed={item.id === cluster?.id} onClick={() => select(item, true)} className={'flex min-h-10 w-full flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left font-mono text-xs font-semibold transition-colors ' + (item.id === cluster?.id ? 'border-[#ff4d2e]/60 bg-[#ff4d2e]/15 text-white' : 'border-white/[0.06] bg-white/[0.03] text-zinc-300 hover:border-white/20')}>
             <span>{clusterName(item)}</span><span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>{item.sla_escalated ? 'SLA escalated' : item.priority} · {item.upvote_count} upvotes</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 font-mono tabular-nums dark:bg-slate-800 dark:text-slate-200"><Camera size={12} aria-hidden="true" />{item.photo_count ?? 0} {(item.photo_count ?? 0) === 1 ? 'photo' : 'photos'}</span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-black/40 px-2 py-0.5 font-mono text-[10px] tabular-nums text-zinc-200"><Camera size={11} aria-hidden="true" />{item.photo_count ?? 0} {(item.photo_count ?? 0) === 1 ? 'photo' : 'photos'}</span>
             </span>
           </button></li>)}
         </ul>
       </GlassCard>
-      <div ref={inspector} className="min-w-0 scroll-mt-36 lg:scroll-mt-24">
+      <div ref={inspector} className="min-w-0 scroll-mt-36">
         <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={clusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>

@@ -1,6 +1,5 @@
 const en = {
-  locale: 'en-IN', language: 'Language', area: 'Bengaluru · Citizen services',
-  title: 'Your streets.', tagline: 'Report road damage, follow repairs, and see where public money goes.',
+  locale: 'en-IN', language: 'Language',
   mobileView: 'Mobile View', wideView: 'Wide View', dock: 'Citizen navigation',
   home: 'Home', repairs: 'Repairs', warranty: 'Warranty',
   reportHeading: 'Report a road issue', reportCopy: 'Capture the damage from where you are. Live location and elevation help BBMP group nearby reports.',
@@ -54,8 +53,7 @@ const en = {
 };
 
 const kn = {
-  locale: 'kn-IN', language: 'ಭಾಷೆ', area: 'ಬೆಂಗಳೂರು · ನಾಗರಿಕ ಸೇವೆಗಳು',
-  title: 'ನಮ್ಮ ರಸ್ತೆಗಳು.', tagline: 'ರಸ್ತೆ ಹಾನಿಯನ್ನು ವರದಿ ಮಾಡಿ, ದುರಸ್ತಿಯನ್ನು ಗಮನಿಸಿ ಮತ್ತು ಸಾರ್ವಜನಿಕ ಹಣದ ಬಳಕೆಯನ್ನು ನೋಡಿ.',
+  locale: 'kn-IN', language: 'ಭಾಷೆ',
   mobileView: 'ಮೊಬೈಲ್ ನೋಟ', wideView: 'ವಿಶಾಲ ನೋಟ', dock: 'ನಾಗರಿಕ ಸಂಚರಣೆ',
   home: 'ಮುಖಪುಟ', repairs: 'ದುರಸ್ತಿ', warranty: 'ಖಾತರಿ',
   reportHeading: 'ರಸ್ತೆ ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ', reportCopy: 'ಹಾನಿಯಾದ ಸ್ಥಳದಲ್ಲೇ ಫೋಟೋ ತೆಗೆಯಿರಿ. ನೇರ ಸ್ಥಳ ಮತ್ತು ರಸ್ತೆ ಮಟ್ಟವು ಹತ್ತಿರದ ವರದಿಗಳನ್ನು ಗುಂಪು ಮಾಡಲು ಸಹಾಯ ಮಾಡುತ್ತವೆ.',

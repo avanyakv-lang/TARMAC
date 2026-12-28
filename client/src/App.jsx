@@ -12,6 +12,8 @@ const CitizenPortal = lazy(() => import('./pages/CitizenPortal.jsx').then(({ Cit
 
 const GovtDashboard = lazy(() => import('./pages/GovtDashboard.jsx').then(({ GovtDashboard }) => ({ default: GovtDashboard })));
 
+const IssueDetailPage = lazy(() => import('./pages/IssueDetailPage.jsx').then(({ IssueDetailPage }) => ({ default: IssueDetailPage })));
+
 export function App() {
   const { pathname, hash } = useLocation();
   const reduceMotion = useReducedMotion();
@@ -30,10 +32,11 @@ export function App() {
     <div className="editorial-canvas pt-3 sm:pt-4">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[1300] focus:rounded-full focus:bg-white focus:p-3">Skip to content</a>
       <TopNav />
-      <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 pb-12 pt-7 sm:px-7 sm:pt-11">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[28rem] px-3 pb-12 pt-5">
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/citizen" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Citizen workspace…</p>}><AccountGate role="citizen">{(session) => <CitizenPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
+          <Route path="/citizen/issue/:id" element={<Suspense fallback={<p role="status" className="hardware-tile p-6 font-mono text-xs uppercase tracking-widest text-zinc-400">Opening issue file…</p>}><IssueDetailPage /></Suspense>} />
           <Route path="/govt" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Government workspace…</p>}><GovtDashboard /></Suspense>} />
           <Route path="/contractor" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Contractor workspace…</p>}><AccountGate role="contractor">{(session) => <ContractorPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
           <Route path="*" element={<><h1 className="page-title">Page not found</h1><GlowButton to="/" className="mt-5">Back to overview</GlowButton></>} />
