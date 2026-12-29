@@ -181,6 +181,25 @@ function memoryTransaction(data, now) {
       changed = true;
       return output('dig_once_zones', record);
     },
+    async deleteReport(id) {
+      const key = toRecordId(id);
+      const record = data.reports[key];
+      if (!record) return null;
+      delete data.reports[key];
+      for (const [photoKey, photo] of Object.entries(data.report_photos)) {
+        if (photo.report_id === key) delete data.report_photos[photoKey];
+      }
+      changed = true;
+      return output('reports', record);
+    },
+    async deleteCluster(id) {
+      const key = toRecordId(id);
+      const record = data.clusters[key];
+      if (!record) return null;
+      delete data.clusters[key];
+      changed = true;
+      return output('clusters', record);
+    },
     async lookupWard(lat, lng) {
       const contains = (ward) => pointInPolygon([lng, lat], ward);
       const feature = wardCandidates(lat, lng).find(contains) ?? wardCandidates(lat, lng, true).find(contains);

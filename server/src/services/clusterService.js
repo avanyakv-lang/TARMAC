@@ -1,5 +1,6 @@
 import { newRow } from '../db/ledger.js';
 import { zoneConflict } from './digOnceService.js';
+import { requireThat } from '../utils/http.js';
 
 export const CLUSTER_RADIUS_METERS = 40;
 const RESURFACING_SCOPE = 'Full Road Resurfacing';
@@ -11,6 +12,34 @@ export function submitReport(store, input) {
   return store.transaction(async (tx) => {
     await tx.lockWorkflow();
     return attachReport(tx, input);
+  });
+}
+
+/** Deletes a citizen's own report while its cluster is still pending review. */
+export function removeReport(store, reportId, userId) {
+  return store.transaction(async (tx) => {
+    await tx.lockWorkflow();
+    const report = await tx.get('reports', reportId);
+    requireThat(report, 404, 'Report not found');
+    requireThat(report.user_id === userId, 403, 'You can only delete your own complaints');
+    const cluster = report.cluster_id ? await tx.get('clusters', report.cluster_id) : null;
+    requireThat(!cluster || cluster.status === 'pending_review', 409, 'Complaints cannot be deleted once a tender is open');
+
+    await tx.deleteReport(reportId);
+    if (!cluster) return { deleted_cluster: false, cluster_id: null, report_id: reportId };
+
+    const remaining = await tx.list('reports', (item) => item.cluster_id === cluster.id);
+    if (remaining.length === 0) {
+      await tx.deleteCluster(cluster.id);
+      return { deleted_cluster: true, cluster_id: cluster.id, report_id: reportId };
+    }
+
+    const updated = await tx.update('clusters', cluster.id, {
+      report_count: remaining.length,
+      upvote_count: Math.max(remaining.length, (cluster.upvote_count ?? 1) - 1),
+      corridor_escalated: remaining.length >= 5,
+    });
+    return { deleted_cluster: false, cluster_id: cluster.id, cluster: updated, report_id: reportId };
   });
 }
 

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, Camera, Check, ChevronRight, FileText, MapPin, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Camera, Check, ChevronRight, FileText, MapPin, ShieldCheck, Trash2, Users, Wallet } from 'lucide-react';
 import { Circle, MapContainer, Marker, TileLayer } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import { api } from '../lib/citizenApi.js';
+import { requestAccount, useAccount, validAccount } from '../lib/accountApi.js';
 import { cn } from '../lib/cn.js';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { GlassCard } from '../components/ui/GlassCard.jsx';
 import { GlowButton } from '../components/ui/GlowButton.jsx';
+import { useToast } from '../components/ui/ToastProvider.jsx';
 import { ISSUE_STEPS, getIssuePhase } from '../components/ui/IssueFolder.jsx';
 
 const milestoneMeta = [
@@ -38,6 +40,10 @@ function makePinIcon() {
 export function IssueDetail() {
   const { id } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const notify = useToast();
+  const account = useAccount();
+  const citizenSession = validAccount(account, 'citizen') ? account : null;
   const { theme } = useTheme();
   const dark = theme === 'dark';
 
@@ -49,6 +55,7 @@ export function IssueDetail() {
   const [loading, setLoading] = useState(!location.state?.cluster);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState('');
+  const [deletingId, setDeletingId] = useState('');
 
   useEffect(() => {
     if (!id) {
@@ -86,6 +93,30 @@ export function IssueDetail() {
   }, [id]);
 
   const pinIcon = useMemo(() => makePinIcon(), []);
+
+  async function handleDeleteReport(report) {
+    if (!citizenSession || deletingId) return;
+    if (!window.confirm('Delete this complaint? This cannot be undone.')) return;
+    setDeletingId(report.id);
+    try {
+      const result = await requestAccount(citizenSession, '/reports/' + encodeURIComponent(report.id), { method: 'DELETE' });
+      notify({ title: 'Complaint deleted', message: result.deleted_cluster ? 'The empty issue folder was removed.' : 'Your report was removed from this issue.', tone: 'success' });
+      if (result.deleted_cluster) {
+        navigate(backTo, { replace: true });
+        return;
+      }
+      setReports((prev) => prev.filter((item) => item.id !== report.id));
+      if (result.cluster) {
+        setCluster((prev) => ({ ...prev, ...result.cluster }));
+      } else {
+        setCluster((prev) => prev ? { ...prev, report_count: Math.max(0, (prev.report_count ?? 1) - 1) } : prev);
+      }
+    } catch (err) {
+      notify({ title: 'Could not delete complaint', message: err.message, tone: 'error' });
+    } finally {
+      setDeletingId('');
+    }
+  }
 
   if (loading && !cluster) {
     return (
@@ -431,23 +462,40 @@ export function IssueDetail() {
 
         {reports.length > 0 ? (
           <ol className="space-y-3 border-l border-slate-200 pl-4 dark:border-[#26262b]">
-            {reports.map((report) => (
-              <li key={report.id} className="relative space-y-1 font-mono text-xs">
-                <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full border border-[#0b0b0d] bg-[#ff4a1c]" aria-hidden="true" />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-ink dark:text-[#f2f2f2]">
-                    {report.reporter_name || 'Citizen Report'} · {report.defect_type || 'Road damage'}
-                  </span>
-                  <time className="text-[11px] text-slate-600 dark:text-[#8a8a93]" dateTime={report.created_at}>
-                    {report.created_at ? new Date(report.created_at).toLocaleString('en-IN') : 'Recorded'}
-                  </time>
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-[#8a8a93]">
-                  Severity: {report.severity || cluster.priority} · Elevation: {report.elevation_type || cluster.elevation_type || 'ground'}
-                  {report.watermark_hash ? ' · Watermark verified' : ''}
-                </p>
-              </li>
-            ))}
+            {reports.map((report) => {
+              const canDelete = citizenSession && report.user_id === citizenSession.user.id && cluster.status === 'pending_review';
+              return (
+                <li key={report.id} className="relative space-y-1 font-mono text-xs">
+                  <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full border border-[#0b0b0d] bg-[#ff4a1c]" aria-hidden="true" />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-ink dark:text-[#f2f2f2]">
+                      {report.reporter_name || 'Citizen Report'} · {report.defect_type || 'Road damage'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <time className="text-[11px] text-slate-600 dark:text-[#8a8a93]" dateTime={report.created_at}>
+                        {report.created_at ? new Date(report.created_at).toLocaleString('en-IN') : 'Recorded'}
+                      </time>
+                      {canDelete && (
+                        <GlowButton
+                          variant="danger"
+                          className="min-h-8 px-2.5 py-1 text-[11px]"
+                          loading={deletingId === report.id}
+                          disabled={!!deletingId}
+                          onClick={() => handleDeleteReport(report)}
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                          Delete
+                        </GlowButton>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-[#8a8a93]">
+                    Severity: {report.severity || cluster.priority} · Elevation: {report.elevation_type || cluster.elevation_type || 'ground'}
+                    {report.watermark_hash ? ' · Watermark verified' : ''}
+                  </p>
+                </li>
+              );
+            })}
           </ol>
         ) : (
           <p className="font-mono text-xs text-slate-600 dark:text-[#8a8a93]">

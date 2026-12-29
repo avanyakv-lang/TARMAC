@@ -212,6 +212,16 @@ function postgresTransaction(client, now) {
       const { rows } = await client.query('DELETE FROM dig_once_zones WHERE id = $1 RETURNING ' + projection('dig_once_zones'), [toRecordId(id)]);
       return presentRow('dig_once_zones', rows[0]);
     },
+    async deleteReport(id) {
+      const key = toRecordId(id);
+      await client.query('DELETE FROM report_photos WHERE report_id = $1', [key]);
+      const { rows } = await client.query('DELETE FROM reports WHERE id = $1 RETURNING ' + projection('reports'), [key]);
+      return presentRow('reports', rows[0]);
+    },
+    async deleteCluster(id) {
+      const { rows } = await client.query('DELETE FROM clusters WHERE id = $1 RETURNING ' + projection('clusters'), [toRecordId(id)]);
+      return presentRow('clusters', rows[0]);
+    },
     async lookupWard(lat, lng) {
       return await findWard(client, wardCandidates(lat, lng), lat, lng)
         ?? await findWard(client, wardCandidates(lat, lng, true), lat, lng);

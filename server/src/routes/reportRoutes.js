@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
-import { submitReport } from '../services/clusterService.js';
+import { removeReport, submitReport } from '../services/clusterService.js';
 import { coordinates, resolveRegionForPoint } from '../services/regionService.js';
 import { choice, number, payload, recordId, requireThat } from '../utils/http.js';
 
@@ -90,6 +90,14 @@ export function reportRoutes({ store, auth, storage, geocoder, broadcast, demoMo
     }
     res.status(result.duplicate ? 200 : 201).json({ ...result, report: reportResponse(result.report) });
   });
+
+  router.delete('/reports/:id', citizen, async (req, res) => {
+    const id = recordId(req.params.id, 'Report ID');
+    const result = await removeReport(store, id, req.user.id);
+    broadcast('CLUSTER_UPDATED', { cluster_id: result.cluster_id, deleted: result.deleted_cluster });
+    res.json(result);
+  });
+
   return router;
 }
 
