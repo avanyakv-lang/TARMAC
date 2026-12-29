@@ -156,15 +156,15 @@ export function CitizenPortal({ session }) {
       <section id="citizen-home" tabIndex={-1} className="space-y-5" aria-labelledby="citizen-title">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="eyebrow mb-2 text-blue-800">{t.area}</p>
-            <h1 id="citizen-title" className="text-[clamp(2.75rem,6.8vw,5.2rem)] font-extrabold leading-[1.02] tracking-[-0.06em] text-ink">{t.title}</h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">{t.tagline}</p>
+            <p className="eyebrow mb-2 text-[#ff4a1c]">{t.area}</p>
+            <h1 id="citizen-title" className="font-display text-[clamp(2.5rem,6vw,4.5rem)] font-normal leading-[1.04] tracking-[-0.02em] text-ink dark:text-[#f2f2f2]">{t.title}</h1>
+            <p className="mt-3 max-w-xl font-mono text-xs leading-6 text-slate-600 dark:text-[#8a8a93] sm:text-sm">{t.tagline}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="frosted-chrome inline-flex rounded-full p-1" role="group" aria-label={t.language}>
               {[['en', 'EN'], ['kn', 'ಕನ್ನಡ']].map(([value, label]) => (
                 <button key={value} type="button" lang={value} aria-pressed={language === value} onClick={() => selectLanguage(value)}
-                  className={cn('min-h-9 rounded-full px-3.5 text-xs font-bold', language === value ? 'bg-ink text-white' : 'text-slate-700 hover:bg-slate-100')}>
+                  className={cn('min-h-9 rounded-full px-3.5 font-mono text-xs font-bold transition-colors', language === value ? 'bg-[#ff4a1c] text-[#0b0b0d]' : 'text-slate-700 hover:bg-slate-100 dark:text-[#8a8a93] dark:hover:text-[#f2f2f2]')}>
                   {label}
                 </button>
               ))}
@@ -178,9 +178,9 @@ export function CitizenPortal({ session }) {
 
         <GlassCard sheen className="citizen-report-card isolate overflow-hidden p-5 sm:p-7">
           <div className="relative space-y-3">
-            <span className="grid size-11 place-items-center rounded-2xl border border-blue-200/90 bg-blue-100/90 text-blue-800"><Camera size={22} aria-hidden="true" /></span>
-            <h2 className="text-[clamp(1.45rem,3.1vw,2.25rem)] font-extrabold leading-tight tracking-[-0.04em]">{t.reportHeading}</h2>
-            <p className="max-w-lg text-sm leading-6 text-slate-700">{t.reportCopy}</p>
+            <span className="grid size-11 place-items-center rounded-[12px] border border-[#ff4a1c]/35 bg-[#ff4a1c]/12 text-[#ff4a1c]"><Camera size={22} aria-hidden="true" /></span>
+            <h2 className="font-display text-[clamp(1.45rem,3.1vw,2.25rem)] font-normal leading-tight tracking-[-0.02em] text-ink dark:text-[#f2f2f2]">{t.reportHeading}</h2>
+            <p className="max-w-lg font-mono text-xs leading-6 text-slate-700 dark:text-[#8a8a93] sm:text-sm">{t.reportCopy}</p>
             <div className="flex flex-wrap items-center gap-2">
               <GlowButton onClick={() => setComplaint(true)}><Camera size={17} aria-hidden="true" />{t.reportHeading}</GlowButton>
               {providers?.demo_mode === true && <GlowButton variant="ghost" onClick={() => openCamera()}>{t.openCamera} · Demo</GlowButton>}

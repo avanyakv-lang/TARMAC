@@ -5,6 +5,7 @@ import { api } from '../lib/citizenApi.js';
 import { useCivicSocket } from '../lib/civicSocket.js';
 import { GlassCard } from '../components/ui/GlassCard.jsx';
 import { GlowButton } from '../components/ui/GlowButton.jsx';
+import { IssueFolder } from '../components/ui/IssueFolder.jsx';
 import { BengaluruMap } from '../components/govt/BengaluruMap.jsx';
 import { CopilotInspector } from '../components/govt/CopilotInspector.jsx';
 import { DigOnceModal } from '../components/govt/DigOnceModal.jsx';
@@ -183,10 +184,10 @@ export function GovtDashboard() {
   return <div className="space-y-5 sm:space-y-6">
     <header className="grid items-start gap-4 xl:grid-cols-[1fr_auto]">
       <div>
-        <p className="eyebrow mb-2">Government command dashboard</p>
-        <h1 className="page-title">Bengaluru Road Operations <span className="text-slate-600">(GBA / BBMP)</span></h1>
+        <p className="eyebrow mb-2 text-[#ff4a1c]">00 · GOVERNMENT COMMAND DASHBOARD</p>
+        <h1 className="page-title">Bengaluru Road Operations <span className="text-[#ff4a1c]">(GBA / BBMP)</span></h1>
         <div className="mt-4 flex flex-wrap items-start gap-2">
-          <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-900"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#ff4a1c]/30 bg-[#ff4a1c]/12 px-3 py-2 font-mono text-xs font-bold text-[#ff4a1c]"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
           <SystemStatus health={health} transport={transport} refresh={refresh} />
         </div>
       </div>
@@ -253,6 +254,36 @@ export function GovtDashboard() {
         <CopilotInspector key={cluster?.id + ':' + inspectorVersion} cluster={cluster} photoCount={listedCluster?.photo_count ?? 0} photoRevision={allClusters} refresh={refresh} enabled={!!session} paymentMode={health?.provider_status?.payments} />
       </div>
     </div>
+
+    <section aria-labelledby="govt-folders-heading" className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="eyebrow mb-1 text-[#ff4a1c]">05 · ISSUE FOLDERS</p>
+          <h2 id="govt-folders-heading" className="font-display text-2xl font-normal tracking-tight text-ink dark:text-[#f2f2f2]">
+            Active Ward Complaint Folders
+          </h2>
+        </div>
+        <span className="font-mono text-xs text-slate-600 dark:text-[#8a8a93]">
+          {clusters.length} {clusters.length === 1 ? 'folder' : 'folders'}
+        </span>
+      </div>
+      {clusters.length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {clusters.map((item) => (
+            <IssueFolder
+              key={item.id}
+              cluster={item}
+              from="/govt"
+              fromLabel="BBMP Govt"
+            />
+          ))}
+        </div>
+      ) : (
+        <GlassCard className="p-5 font-mono text-sm text-slate-600 dark:text-[#8a8a93]">
+          No complaint folders in this region filter.
+        </GlassCard>
+      )}
+    </section>
     </>}
     {editing && <DigOnceModal zones={zones} onClose={() => setEditing(false)} reload={refresh} />}
   </div>;
@@ -269,6 +300,6 @@ function SystemStatus({ health, transport, refresh }) {
   ] : [];
   return <details className="frosted-chrome rounded-2xl px-3 py-2 text-xs text-slate-700" onToggle={(event) => { if (event.currentTarget.open) refresh(); }}>
     <summary className="flex cursor-pointer items-center gap-2 font-bold text-ink"><Radio size={15} className={live && health ? 'text-emerald-700' : 'text-amber-700'} aria-hidden="true" />Live System Status · {live && health ? transport === 'polling' ? 'Live sync' : 'Connected' : 'Connecting'}</summary>
-    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-2">{data.map(([name, value]) => <div key={name} className="contents"><dt>{name}</dt><dd className="w-fit rounded-full bg-slate-100 px-2 font-semibold">{value ?? 'Unavailable'}</dd></div>)}</dl>
+    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-2">{data.map(([name, value]) => <div key={name} className="contents"><dt>{name}</dt><dd className="w-fit rounded-full bg-slate-100 px-2 font-semibold">{value === 'unchecked' ? 'Not checked yet' : value === 'disabled' ? 'Disabled' : value ?? 'Unavailable'}</dd></div>)}</dl>
   </details>;
 }

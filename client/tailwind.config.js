@@ -26,10 +26,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        canvas: '#F5F5F7',
+        canvas: '#0b0b0d',
+        surface: '#141417',
+        'surface-border': '#26262b',
+        accent: '#ff4a1c',
+        'off-white': '#f2f2f2',
+        'muted-grey': '#8a8a93',
         ...adaptiveColors,
         ink: 'rgb(var(--tarmac-ink, 11 15 25) / <alpha-value>)',
-        civic: 'rgb(var(--tarmac-civic, 0 102 255) / <alpha-value>)',
+        civic: 'rgb(var(--tarmac-civic, 255 74 28) / <alpha-value>)',
         'signal-emerald': '#10B981',
         'traffic-amber': '#F59E0B',
         'hazard-crimson': '#EF4444',
@@ -37,7 +42,8 @@ export default {
         'agnes-indigo': '#6366F1',
       },
       fontFamily: {
-        sans: ['Plus Jakarta Sans', ...defaultTheme.fontFamily.sans],
+        sans: ['JetBrains Mono', 'Plus Jakarta Sans', ...defaultTheme.fontFamily.sans],
+        display: ['DotGothic16', 'JetBrains Mono', 'monospace'],
         mono: ['JetBrains Mono', ...defaultTheme.fontFamily.mono],
       },
     },

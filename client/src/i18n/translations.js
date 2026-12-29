@@ -50,7 +50,7 @@ const en = {
   testOrder: 'Razorpay test order', auditOrder: 'Warranty verified · Test order created',
   detectorEngines: { 'yolov8-live': 'Live YOLOv8', 'agnes-vision': 'Agnes vision', 'local-cv-heuristic': 'Local image heuristic' },
   providers: 'Data providers', forecast: 'Rainfall forecast', streetLookup: 'Street lookup', payment: 'Payments', wardLayer: 'BBMP wards loaded',
-  live: 'Live', fallback: 'Fallback', simulated: 'Simulated', testConfigured: 'Test mode configured', testConnected: 'Test mode connected', unavailable: 'Unavailable',
+  unchecked: 'Not checked yet', disabled: 'Disabled', live: 'Live', fallback: 'Fallback', simulated: 'Simulated', testConfigured: 'Test mode configured', testConnected: 'Test mode connected', unavailable: 'Unavailable',
 };
 
 const kn = {
@@ -105,7 +105,7 @@ const kn = {
   testOrder: 'Razorpay ಮಾದರಿ ಆದೇಶ', auditOrder: 'ಖಾತರಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ · ಮಾದರಿ ಆದೇಶ ರಚಿಸಲಾಗಿದೆ',
   detectorEngines: { 'yolov8-live': 'ನೇರ YOLOv8', 'agnes-vision': 'Agnes ಚಿತ್ರ ವಿಶ್ಲೇಷಣೆ', 'local-cv-heuristic': 'ಸ್ಥಳೀಯ ಚಿತ್ರ ವಿಶ್ಲೇಷಣೆ' },
   providers: 'ದತ್ತಾಂಶ ಪೂರೈಕೆದಾರರು', forecast: 'ಮಳೆ ಮುನ್ಸೂಚನೆ', streetLookup: 'ರಸ್ತೆ ಹುಡುಕಾಟ', payment: 'ಪಾವತಿಗಳು', wardLayer: 'ಲೋಡ್ ಆದ BBMP ವಾರ್ಡ್‌ಗಳು',
-  live: 'ನೇರ', fallback: 'ಪರ್ಯಾಯ', simulated: 'ಮಾದರಿ', testConfigured: 'ಮಾದರಿ ಮೋಡ್ ಸಿದ್ಧ', testConnected: 'ಮಾದರಿ ಸಂಪರ್ಕ ಸಕ್ರಿಯ', unavailable: 'ಲಭ್ಯವಿಲ್ಲ',
+  unchecked: 'ಇನ್ನೂ ಪರಿಶೀಲಿಸಿಲ್ಲ', disabled: 'ನಿಷ್ಕ್ರಿಯ', live: 'ನೇರ', fallback: 'ಪರ್ಯಾಯ', simulated: 'ಮಾದರಿ', testConfigured: 'ಮಾದರಿ ಮೋಡ್ ಸಿದ್ಧ', testConnected: 'ಮಾದರಿ ಸಂಪರ್ಕ ಸಕ್ರಿಯ', unavailable: 'ಲಭ್ಯವಿಲ್ಲ',
 };
 
 export const translations = { en, kn };

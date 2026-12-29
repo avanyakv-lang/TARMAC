@@ -1,21 +1,21 @@
 /* Dark overrides share the existing glass components and semantic utility colors. */
 :root.dark {
   color-scheme: dark;
-  background: #090d16;
-  color: #f8fafc;
-  scrollbar-color: #475569 #090d16;
-  --tarmac-ink: 248 250 252;
-  --tarmac-civic: 96 165 250;
-  --glass-dark: 17 24 39;
-  --chrome-dark: 15 23 42;
+  background: #0b0b0d;
+  color: #f2f2f2;
+  scrollbar-color: #26262b #0b0b0d;
+  --tarmac-ink: 242 242 242;
+  --tarmac-civic: 255 74 28;
+  --glass-dark: 20 20 23;
+  --chrome-dark: 20 20 23;
 
-  --slate-50: 20 29 45;
-  --slate-100: 30 41 59;
-  --slate-200: 51 65 85;
-  --slate-300: 71 85 105;
-  --slate-500: 148 163 184;
-  --slate-600: 148 163 184;
-  --slate-700: 203 213 225;
+  --slate-50: 20 20 23;
+  --slate-100: 28 28 33;
+  --slate-200: 38 38 43;
+  --slate-300: 56 56 64;
+  --slate-500: 138 138 147;
+  --slate-600: 152 152 162;
+  --slate-700: 212 212 220;
 
   --blue-50: 20 37 66;
   --blue-100: 25 48 83;
@@ -58,27 +58,28 @@
   --cyan-900: 207 250 254;
 }
 
-.dark ::selection { background: #1e3a5f; color: #f8fafc; }
+.dark ::selection { background: rgb(255 74 28 / 0.28); color: #f2f2f2; }
 
 .dark .editorial-canvas {
-  background:
-    radial-gradient(ellipse 48rem 30rem at 13% 0%, rgb(59 130 246 / 0.08), transparent 85%),
-    radial-gradient(ellipse 42rem 27rem at 92% 2%, rgb(6 182 212 / 0.06), transparent 85%),
-    #090d16;
+  background-color: #0b0b0d;
+  background-image:
+    radial-gradient(ellipse 52rem 28rem at 15% 0%, rgb(255 74 28 / 0.07), transparent 75%),
+    radial-gradient(rgb(255 255 255 / 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
 }
 
 .dark .glass-panel,
 .dark dialog {
-  background-color: rgb(var(--glass-dark) / 0.85);
-  border-color: rgb(255 255 255 / 0.08);
-  box-shadow: 0 4px 24px rgb(0 0 0 / 0.4);
-  backdrop-filter: blur(24px);
+  background-color: #141417;
+  border: 1px solid #26262b;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(20px);
 }
 
 .dark .frosted-chrome {
-  background-color: rgb(var(--chrome-dark) / 0.8);
-  border-color: rgb(255 255 255 / 0.1);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.32);
+  background-color: rgb(20 20 23 / 0.88);
+  border: 1px solid #26262b;
+  box-shadow: 0 10px 32px rgb(0 0 0 / 0.48);
 }
 
 .dark .card-sheen {
@@ -92,28 +93,28 @@
 
 /* Legacy white surfaces belong to panels, tabs and controls rather than text. */
 .dark :where(.bg-white, .bg-white\/75, .bg-white\/80, .bg-white\/95):not(dialog) {
-  background-color: rgb(30 41 59);
+  background-color: #141417;
 }
 .dark :where(.bg-white\/75, .bg-white\/80):not(.frosted-chrome) {
-  background-color: rgb(30 41 59 / 0.8);
+  background-color: rgb(20 20 23 / 0.85);
 }
 .dark :where(.bg-white\/95):not(.frosted-chrome) {
-  background-color: rgb(30 41 59 / 0.95);
+  background-color: rgb(20 20 23 / 0.95);
 }
-.dark .hover\:bg-white:hover { background-color: #334155; }
-.dark .focus\:bg-white:focus { background-color: #1e293b; }
-.dark .bg-ink.text-white { background-color: #fff; color: #0b0f19; }
-.dark .bg-ink.hover\:bg-slate-800:hover { background-color: #f1f5f9; }
-.dark .border-white { border-color: rgb(255 255 255 / 0.1); }
+.dark .hover\:bg-white:hover { background-color: #1c1c21; }
+.dark .focus\:bg-white:focus { background-color: #141417; }
+.dark .bg-ink.text-white { background-color: #ff4a1c; color: #0b0b0d; }
+.dark .bg-ink.hover\:bg-slate-800:hover { background-color: #ff5e36; }
+.dark .border-white { border-color: #26262b; }
 
 .dark :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
-  background-color: rgb(15 23 42 / 0.9);
-  border-color: rgb(255 255 255 / 0.1);
-  color: #f1f5f9;
+  background-color: #0b0b0d;
+  border-color: #26262b;
+  color: #f2f2f2;
 }
 
-.dark :is(input, textarea)::placeholder { color: #94a3b8; }
-.dark select option { background-color: #0f172a; }
+.dark :is(input, textarea)::placeholder { color: #8a8a93; }
+.dark select option { background-color: #141417; }
 .dark dialog { border: 1px solid rgb(255 255 255 / 0.08); }
 .dark dialog::backdrop { background-color: rgb(3 7 18 / 0.68); }
 .dark .ai-shimmer::after {

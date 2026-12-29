@@ -131,9 +131,9 @@ export function ContractorPortal({ session }) {
   return <div data-preview={compact} className={'contractor-frame mx-auto space-y-6 sm:space-y-8' + (compact ? ' max-w-[410px] rounded-[32px] border border-white bg-white/45 p-4 shadow-xl dark:border-white/10 dark:bg-[#111827]/45' : '')}>
     <header className={'grid items-end gap-4' + (compact ? '' : ' lg:grid-cols-[1fr_auto]')}>
       <div>
-        <p className="eyebrow mb-2">Contractor workspace</p>
+        <p className="eyebrow mb-2 text-[#ff4a1c]">00 · CONTRACTOR WORKSPACE</p>
         <h1 className="page-title">Tenders and delivery</h1>
-        <p className="mt-3 text-sm text-slate-600">Bid on Bengaluru roadworks and track your verification, escrow, and warranty milestones.</p>
+        <p className="mt-3 font-mono text-xs leading-6 text-slate-600 dark:text-[#8a8a93] sm:text-sm">Bid on Bengaluru roadworks and track your verification, escrow, and warranty milestones.</p>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
         <AccountChip session={session} />

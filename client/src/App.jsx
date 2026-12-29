@@ -17,6 +17,8 @@ const CitizenPortal = lazy(() => import('./pages/CitizenPortal.jsx').then(({ Cit
 
 const GovtDashboard = import.meta.env.MODE === 'android' ? null : lazy(() => import('./pages/GovtDashboard.jsx').then(({ GovtDashboard }) => ({ default: GovtDashboard })));
 
+const IssueDetail = lazy(() => import('./pages/IssueDetail.jsx').then(({ IssueDetail }) => ({ default: IssueDetail })));
+
 export function App() {
   useAndroidBack();
   const { pathname, hash } = useLocation();
@@ -41,7 +43,8 @@ export function App() {
           <Route path="/" element={isAndroidApp ? <PortalLauncher /> : <LandingPage />} />
           <Route path="/citizen" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Citizen workspace…</p>}><AccountGate role="citizen">{(session) => <CitizenPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
           <Route path="/govt" element={!GovtDashboard || isAndroidApp ? <Navigate to="/" replace /> : <Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Government workspace…</p>}><GovtDashboard /></Suspense>} />
-          <Route path="/contractor" element={<Suspense fallback={<p role="status" className="rounded-3xl bg-white p-6 text-sm font-semibold text-slate-600">Loading Contractor workspace…</p>}><AccountGate role="contractor">{(session) => <ContractorPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
+          <Route path="/contractor" element={<Suspense fallback={<p role="status" className="rounded-[18px] border border-[#26262b] bg-[#141417] p-6 font-mono text-sm font-semibold text-[#8a8a93]">Loading Contractor workspace…</p>}><AccountGate role="contractor">{(session) => <ContractorPortal key={session.user.id} session={session} />}</AccountGate></Suspense>} />
+          <Route path="/issues/:id" element={<Suspense fallback={<p role="status" className="rounded-[18px] border border-[#26262b] bg-[#141417] p-6 font-mono text-sm font-semibold text-[#8a8a93]">Loading Issue dossier…</p>}><IssueDetail /></Suspense>} />
           <Route path="*" element={isAndroidApp ? <Navigate to="/" replace /> : <><h1 className="page-title">Page not found</h1><GlowButton to="/" className="mt-5">Back to overview</GlowButton></>} />
         </Routes>
       </main>

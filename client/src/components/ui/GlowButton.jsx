@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom';
 import { cn } from '../../lib/cn.js';
 
 const styles = {
-  primary: 'border-ink bg-ink text-white shadow-sm hover:bg-slate-800',
-  secondary: 'border-slate-200 bg-white/80 text-ink shadow-sm hover:border-slate-300 hover:bg-white',
-  ghost: 'border-transparent text-blue-800 hover:bg-blue-50',
-  danger: 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100',
+  primary: 'border-[#ff4a1c] bg-[#ff4a1c] text-[#0b0b0d] shadow-[0_0_16px_rgba(255,74,28,0.22)] hover:bg-[#ff5e36] hover:shadow-[0_0_26px_rgba(255,74,28,0.45)]',
+  secondary: 'border-slate-200 bg-white/80 text-ink shadow-sm hover:border-slate-300 hover:bg-white dark:border-[#26262b] dark:bg-[#141417] dark:text-[#f2f2f2] dark:hover:border-[#ff4a1c]/50 dark:hover:bg-[#1c1c21]',
+  ghost: 'border-transparent text-blue-800 hover:bg-blue-50 dark:text-[#ff4a1c] dark:hover:bg-[#ff4a1c]/10',
+  danger: 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300',
 };
 
 const MotionLink = motion.create(Link);

@@ -16,9 +16,9 @@
 
 .dark .citizen-report-card {
   background:
-    radial-gradient(ellipse at 100% 0%, rgb(30 64 175 / 0.23), transparent 65%),
-    radial-gradient(ellipse at 90% 100%, rgb(6 95 103 / 0.25), transparent 60%),
-    #111827;
+    radial-gradient(ellipse at 100% 0%, rgb(255 74 28 / 0.14), transparent 60%),
+    #141417;
+  border-color: #26262b;
 }
 
 .citizen-portal:lang(kn) {

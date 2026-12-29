@@ -13,13 +13,13 @@ export function ThemeProvider({ children }) {
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#090D16' : '#F5F5F7');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0b0d' : '#F5F5F7');
   }, [theme]);
 
   useEffect(() => {
     function sync(event) {
       if (event.key === storageKey || event.key === null) {
-        setTheme(event.newValue === 'dark' ? 'dark' : 'light');
+        setTheme(event.newValue === 'light' ? 'light' : 'dark');
       }
     }
     window.addEventListener('storage', sync);
