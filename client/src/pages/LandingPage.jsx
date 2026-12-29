@@ -4,16 +4,14 @@ import { ArrowRight, Camera, Download, HardHat, Landmark, Radio } from 'lucide-r
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/citizenApi.js';
 import { useCivicSocket } from '../lib/civicSocket.js';
-import { ensureGovt } from '../components/govt/govtApi.js';
 import { GlassCard } from '../components/ui/GlassCard.jsx';
 import { GlowButton } from '../components/ui/GlowButton.jsx';
-import { useToast } from '../components/ui/ToastProvider.jsx';
 import { isAppMode } from '../utils/platform.js';
 import { cn } from '../lib/cn.js';
 
 const allPortals = [
   { code: '01 · CITIZEN', name: 'Citizen PWA', path: '/citizen', icon: Camera, copy: 'Capture road damage on site and track the repair, public spending, and Day-50 audit.' },
-  { code: '02 · COMMAND', name: 'GBA / BBMP Command', path: '/govt', icon: Landmark, copy: 'Review ward clusters, coordinate utility digs, and sign off on transparently ranked tenders.', login: () => ensureGovt({ allowDemo: true }) },
+  { code: '02 · COMMAND', name: 'GBA / BBMP Command', path: '/govt', icon: Landmark, copy: 'Officer login required. Review ward clusters, coordinate utility digs, and sign off on tenders.' },
   { code: '03 · DELIVERY', name: 'Contractor Portal', path: '/contractor', icon: HardHat, copy: 'Compare micro-tenders, preview your bid score, and verify repairs with before and after proof.' },
 ];
 const portals = isAppMode ? allPortals.filter((p) => p.path !== '/govt') : allPortals;
@@ -22,10 +20,8 @@ const steps = ['Camera-Lock Capture', '40m Elevation Clustering', 'Agnes AI Rate
 export function LandingPage() {
   const [health, setHealth] = useState(null);
   const [healthError, setHealthError] = useState(false);
-  const [busy, setBusy] = useState('');
   const [installPrompt, setInstallPrompt] = useState(null);
   const navigate = useNavigate();
-  const notify = useToast();
   const live = useCivicSocket() !== 'offline';
   const reduceMotion = useReducedMotion();
 
@@ -67,16 +63,8 @@ export function LandingPage() {
     return () => { controller.abort(); clearInterval(timer); };
   }, [live]);
 
-  async function launch(portal) {
-    if (!portal.login || health?.demo_mode !== true) { navigate(portal.path); return; }
-    setBusy(portal.path);
-    try {
-      const { user } = await portal.login();
-      notify({ title: portal.name + ' opened', message: 'Signed in as ' + user.name, tone: 'success' });
-      navigate(portal.path);
-    } catch (error) {
-      notify({ title: 'Demo sign-in unavailable', message: error.message, tone: 'error' });
-    } finally { setBusy(''); }
+  function launch(portal) {
+    navigate(portal.path);
   }
 
   const providers = health?.provider_status;
@@ -174,7 +162,7 @@ export function LandingPage() {
               </div>
               <h3 className="font-display text-xl font-normal tracking-tight text-ink dark:text-[#f2f2f2]">{portal.name}</h3>
               <p className="mb-6 mt-2 font-mono text-xs leading-6 text-slate-600 dark:text-[#8a8a93]">{portal.copy}</p>
-              <GlowButton className="mt-auto" loading={busy === portal.path} disabled={!!busy} aria-label={'Launch ' + portal.name} onClick={() => launch(portal)}>
+              <GlowButton className="mt-auto" aria-label={'Launch ' + portal.name} onClick={() => launch(portal)}>
                 Launch Portal <ArrowRight size={16} aria-hidden="true" />
               </GlowButton>
             </GlassCard>

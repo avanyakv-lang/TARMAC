@@ -10,7 +10,7 @@ import { BengaluruMap } from '../components/govt/BengaluruMap.jsx';
 import { CopilotInspector } from '../components/govt/CopilotInspector.jsx';
 import { DigOnceModal } from '../components/govt/DigOnceModal.jsx';
 import { OperationsMetrics } from '../components/govt/OperationsMetrics.jsx';
-import { clusterName, ensureGovt, govtRequest, signInGovernment } from '../components/govt/govtApi.js';
+import { clusterName, ensureGovt, govtRequest, signInGovernment, signOutGovernment } from '../components/govt/govtApi.js';
 import '../components/govt/govt.css';
 
 const refreshEvents = new Set(['REPORT_CREATED', 'CLUSTER_UPDATED', 'TENDER_APPROVED', 'BID_PLACED', 'ESCROW_RELEASED', 'ESCROW_ORDER_CREATED', 'SLA_ESCALATED', 'WARRANTY_TRIGGERED', 'DIG_ONCE_UPDATED', 'DEMO_RESET']);
@@ -54,12 +54,14 @@ export function GovtDashboard() {
   const requests = useRef({});
   const inspector = useRef(null);
 
-  const authenticate = useCallback(() => {
+  const authenticate = useCallback((allowDemo = false) => {
     setAuthError('');
-    ensureGovt({ allowDemo: data.health?.demo_mode === true }).then((value) => { if (value) setSession(value); })
-      .catch((failure) => setAuthError(failure.message));
-  }, [data.health?.demo_mode]);
-  useEffect(() => { if (data.health && !session) authenticate(); }, [data.health?.demo_mode, session, authenticate]);
+    setAuthBusy(true);
+    ensureGovt({ allowDemo }).then((value) => { if (value) setSession(value); })
+      .catch((failure) => setAuthError(failure.message))
+      .finally(() => setAuthBusy(false));
+  }, []);
+  useEffect(() => { if (!session) authenticate(false); }, [session, authenticate]);
 
   async function login(event) {
     event.preventDefault();
@@ -181,6 +183,66 @@ export function GovtDashboard() {
     } catch (failure) { setNotice(failure.message); }
     finally { setBusy(''); }
   }
+  if (!session) {
+    return (
+      <div className="mx-auto max-w-md space-y-5 py-6">
+        <header className="space-y-2 text-center">
+          <p className="eyebrow text-[#ff4a1c]">00 · RESTRICTED ACCESS</p>
+          <h1 className="page-title">BBMP Officer Login</h1>
+          <p className="font-mono text-xs leading-6 text-slate-600 dark:text-[#8a8a93]">
+            Sign in with your government officer credentials to open Bengaluru Road Operations.
+          </p>
+        </header>
+        <GlassCard className="p-5 sm:p-6">
+          <form className="space-y-4" onSubmit={login}>
+            <label className="grid gap-1.5 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-[#d4d4dc]">
+              Government account
+              <input
+                required
+                name="name"
+                autoComplete="username"
+                placeholder="Officer ID or name"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-sm normal-case tracking-normal text-ink dark:border-[#26262b] dark:bg-[#0b0b0d] dark:text-[#f2f2f2]"
+              />
+            </label>
+            <label className="grid gap-1.5 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-slate-700 dark:text-[#d4d4dc]">
+              Password
+              <input
+                required
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="••••••••"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-sm normal-case tracking-normal text-ink dark:border-[#26262b] dark:bg-[#0b0b0d] dark:text-[#f2f2f2]"
+              />
+            </label>
+            {authError && (
+              <p role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-2.5 font-mono text-xs text-rose-700 dark:text-rose-300">
+                {authError}
+              </p>
+            )}
+            <GlowButton type="submit" className="w-full" loading={authBusy}>
+              <ShieldCheck size={16} aria-hidden="true" />
+              Sign in as Govt Officer
+            </GlowButton>
+          </form>
+          {health?.demo_mode === true && (
+            <div className="mt-4 border-t border-slate-200 pt-4 dark:border-[#26262b]">
+              <GlowButton
+                variant="secondary"
+                className="w-full"
+                disabled={authBusy}
+                onClick={() => authenticate(true)}
+              >
+                Continue as Demo Officer
+              </GlowButton>
+            </div>
+          )}
+        </GlassCard>
+      </div>
+    );
+  }
+
   return <div className="space-y-5 sm:space-y-6">
     <header className="grid items-start gap-4 xl:grid-cols-[1fr_auto]">
       <div>
@@ -189,6 +251,7 @@ export function GovtDashboard() {
         <div className="mt-4 flex flex-wrap items-start gap-2">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#ff4a1c]/30 bg-[#ff4a1c]/12 px-3 py-2 font-mono text-xs font-bold text-[#ff4a1c]"><ShieldCheck size={15} aria-hidden="true" />{session?.user.name ?? 'Ward Engineer'}{session?.user.ward_assigned && ' · ' + session.user.ward_assigned}</span>
           <SystemStatus health={health} transport={transport} refresh={refresh} />
+          <GlowButton variant="secondary" onClick={() => { signOutGovernment(); setSession(null); }}>Sign out</GlowButton>
         </div>
       </div>
       {health?.demo_mode && <section className="frosted-chrome rounded-3xl p-3 xl:max-w-[30rem]" aria-label="Demo Time-Warp">

@@ -40,6 +40,10 @@ export async function signInGovernment(name, password) {
   return session;
 }
 
+export function signOutGovernment() {
+  save(null);
+}
+
 export async function govtRequest(path, body = {}, method = 'POST', { timeout } = {}) {
   const session = await ensureGovt({ allowDemo: current?.user?.demo === true });
   if (!session) throw new Error('Sign in as a government officer to continue.');
