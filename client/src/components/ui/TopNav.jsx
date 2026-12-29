@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, ChevronDown, Compass, HardHat, Landmark, Moon, Sun } from 'lucide-react';
+import { Camera, ChevronDown, Compass, Download, HardHat, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { useAccount, validAccount } from '../../lib/accountApi.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -10,7 +10,6 @@ import { cn } from '../../lib/cn.js';
 const routes = [
   { to: '/', label: 'Overview', role: 'Demo user', initials: 'DU', icon: Compass },
   { to: '/citizen', label: 'Citizen', role: 'Citizen', initials: 'CI', icon: Camera },
-  { to: '/govt', label: 'BBMP Govt', role: 'BBMP officer', initials: 'BB', icon: Landmark },
   { to: '/contractor', label: 'Contractor', role: 'Contractor', initials: 'CO', icon: HardHat },
 ];
 
@@ -24,7 +23,31 @@ export function TopNav({ demoUser }) {
   const dark = theme === 'dark';
   const ThemeIcon = dark ? Sun : Moon;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
   const menuRef = useRef(null);
+
+  useEffect(() => {
+    function onBeforeInstall(event) {
+      event.preventDefault();
+      setInstallPrompt(event);
+    }
+    function onInstalled() {
+      setInstallPrompt(null);
+    }
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  async function installPwa() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice?.outcome === 'accepted') setInstallPrompt(null);
+  }
 
   const normalizedPath = pathname.replace(/\/$/, '') || '/';
   const route = routes.find(({ to }) => to === normalizedPath) ?? routes[0];
@@ -127,8 +150,19 @@ export function TopNav({ demoUser }) {
           </AnimatePresence>
         </div>
 
-        {/* Right: LIVE SYNC indicator, Theme toggle, User chip */}
+        {/* Right: Install PWA (when available), LIVE SYNC indicator, Theme toggle, User chip */}
         <div className="flex items-center justify-end gap-1.5 sm:gap-2.5">
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={installPwa}
+              aria-label="Install TARMAC PWA"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#ff4a1c]/50 bg-[#ff4a1c]/15 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#ff4a1c] transition-colors hover:bg-[#ff4a1c] hover:text-[#0b0b0d]"
+            >
+              <Download size={13} aria-hidden="true" />
+              <span className="hidden sm:inline">Install</span>
+            </button>
+          )}
           <span
             role="status"
             aria-label={connected ? 'Live sync active' : 'Offline'}

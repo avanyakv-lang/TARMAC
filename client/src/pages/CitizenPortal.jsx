@@ -335,8 +335,7 @@ function useOfflineReports(session, t, notify, refresh) {
 function warmOfflineShell() {
   if (isAndroidApp || !import.meta.env.PROD || !navigator.serviceWorker) return;
   let active = true;
-  navigator.serviceWorker.register('/citizen-sw.js', { scope: '/citizen' })
-    .then(() => navigator.serviceWorker.ready)
+  navigator.serviceWorker.ready
     .then((registration) => {
       if (!active) return;
       const assets = [

@@ -11,7 +11,13 @@ import { ToastProvider } from './components/ui/ToastProvider.jsx';
 
 import { isAndroidApp } from './utils/platform.js';
 
-if (isAndroidApp) document.documentElement.classList.add('android-app');
+if (isAndroidApp) {
+  document.documentElement.classList.add('android-app');
+} else if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  });
+}
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

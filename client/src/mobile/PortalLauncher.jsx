@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Camera, ChevronRight, HardHat, MapPin, Monitor, Route } from 'lucide-react';
+import { ArrowUpRight, Camera, ChevronRight, HardHat, MapPin, Route } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/citizenApi.js';
 import { useAccount, validAccount } from '../lib/accountApi.js';
@@ -67,6 +67,5 @@ export function PortalLauncher() {
         </Link>)}
       </div>
     </section>}
-    <p className="desktop-note"><Monitor size={15} aria-hidden="true" /> Government Command is available on desktop web.</p>
   </div>;
 }
