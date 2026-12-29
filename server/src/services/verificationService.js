@@ -1,6 +1,3 @@
-import { inspectionImage, inspectionMessages } from './roadInspection.js';
-import { visionJson } from './agnesVision.js';
-import { visualHash } from './deduplicationService.js';
 import '../config/env.js';
 import { haversineMeters } from '../utils/geo.js';
 import { choice, HttpError, number, payload, requireThat } from '../utils/http.js';
@@ -21,8 +18,6 @@ export function createVerificationService({
   agnesKey = process.env.AGNES_API_KEY?.trim(),
   agnesBase = process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com/v1',
   agnesModel = process.env.AGNES_MODEL || 'agnes-2.5-flash',
-  requireAgnes = false,
-  agnesTimeout = 8000,
   fetchImpl = globalThis.fetch,
   clock = () => new Date(),
 } = {}) {
@@ -51,35 +46,29 @@ export function createVerificationService({
 
     if (agnesKey) {
       try {
-        const image = inspectionImage(target.image.bitmap);
-        const messages = inspectionMessages(image.url);
-        const deadline = Date.now() + agnesTimeout;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            const result = await visionJson({
-              base: agnesBase, key: agnesKey, model: agnesModel, send: fetchImpl,
-              timeout: Math.max(1, deadline - Date.now()), messages,
-            });
-            if (!Array.isArray(result?.defects_remaining) || typeof result.spam_filtered !== 'boolean') {
-              throw new Error('Invalid vision response');
-            }
-            return inferenceResult(result, 'agnes-vision', image);
-          } catch (error) {
-            // Retry only malformed model output. Never retry a valid verdict or an HTTP refusal.
-            const malformed = error instanceof SyntaxError ||
-              ['Invalid vision response','Invalid defect detection','Missing Agnes response'].includes(error.message);
-            if (attempt || !malformed || deadline - Date.now() < 1000) throw error;
-          }
+        const response = await fetchImpl(agnesBase.replace(/\/+$/, '') + '/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + agnesKey, 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({
+            model: agnesModel, temperature: 0.1, response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: 'Inspect the actual image for road defects. Return JSON with yolo_detections (normalized xyxy bbox, label, confidence 0–1), spam_filtered (boolean), and defects_remaining (an array of labels). Allowed labels: pothole, alligator_cracking, edge_break, waterlogging. Empty arrays are valid for intact pavement. Flag non-road or unusable images. Never fabricate detections.' },
+              { role: 'user', content: [
+                { type: 'text', text: (mode === 'proof' ? 'Inspect the after photo only.' : 'Inspect this road capture.') + (defectType ? ' The reported defect is ' + defectType + '.' : '') },
+                { type: 'image_url', image_url: { url: target.image_data_url } },
+              ] },
+            ],
+          }),
+        });
+        if (response.ok) {
+          const answer = await response.json();
+          return inferenceResult(JSON.parse(answer.choices[0].message.content), 'agnes-vision', target.image.bitmap);
         }
-      } catch (error) {
-        if (requireAgnes) {
-          const reason = /^Agnes HTTP \d{3}$/.test(error.message) ? error.message : error.name;
-          throw new HttpError(503, 'Live Agnes verification failed', { reason });
-        }
+      } catch {
         // The local detector remains available and identifies its lower-fidelity engine.
       }
     }
-    if (requireAgnes) throw new HttpError(503, 'Live Agnes verification requires a key');
     return { ...detectSurfaceAnomalies(target.image.bitmap, defectType), verification_source: 'local-cv-heuristic' };
   }
 
@@ -90,7 +79,6 @@ export function createVerificationService({
       requireThat(watermark === undefined || typeof watermark === 'string' && /^(?:[a-f0-9]{12}|[a-f0-9]{64})$/i.test(watermark),
         400, 'report.watermark_hash must be a SHA-256 fingerprint');
       const capture = await validateCapture(input, clock(), 'report', { maxAge: offlineQueued ? offlineReportAge : liveAge, allowDemo: demoMode });
-      capture.visual_hash = visualHash(capture.image.bitmap);
       capture.watermark_hash = watermark?.toUpperCase();
       const verification = await inspect('citizen', [capture], defectType);
       return { capture: publicCapture(capture), verification: { ...verification, bg_match_confidence: null, fraud_alert: null } };

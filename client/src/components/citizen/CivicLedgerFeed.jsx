@@ -1,4 +1,3 @@
-import { EvidenceImage } from '../EvidenceImage.jsx';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUp, Camera, Check, CircleAlert, MapPin, Wallet } from 'lucide-react';
@@ -72,7 +71,7 @@ function ClusterCard({ cluster, t }) {
   return (
     <GlassCard data-cluster-id={cluster.id} className="flex h-full flex-col overflow-hidden">
       <div className="relative grid aspect-[2.25/1] min-h-28 place-items-center overflow-hidden bg-slate-100">
-        {photo ? <EvidenceImage src={photo} alt={t.roadPhoto} loading="lazy" decoding="async" className={cn('absolute inset-0 size-full', (photo.startsWith('data:image/svg') || photo === cluster.thumbnail_url) ? 'object-cover object-center' : 'bg-slate-900 object-contain')} />
+        {photo ? <img src={photo} alt={t.roadPhoto} loading="lazy" decoding="async" className={cn('absolute inset-0 size-full', (photo.startsWith('data:image/svg') || photo === cluster.thumbnail_url) ? 'object-cover object-center' : 'bg-slate-900 object-contain')} />
           : <Camera size={28} className="text-slate-500" aria-hidden="true" />}
         <span className="frosted-chrome absolute bottom-2.5 left-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold text-ink">
           <MapPin size={13} className="shrink-0 text-blue-700" aria-hidden="true" />{ward}

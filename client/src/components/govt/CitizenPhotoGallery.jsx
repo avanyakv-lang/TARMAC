@@ -1,4 +1,3 @@
-import { EvidenceImage } from '../EvidenceImage.jsx';
 import { useEffect, useState } from 'react';
 import { Camera, ShieldCheck } from 'lucide-react';
 import { api } from '../../lib/citizenApi.js';
@@ -102,7 +101,7 @@ function PhotoButton({ photo, index, onOpen, compact }) {
     aria-label={'Open citizen photo ' + (index + 1) + ' · ' + caption}
     className={'block w-full overflow-hidden bg-slate-100 dark:bg-slate-800 ' + (compact ? 'rounded-xl' : 'rounded-2xl')}>
     {failed ? <span className="grid aspect-[4/3] place-content-center px-1 text-xs text-slate-600">Photo unavailable</span>
-      : <EvidenceImage src={photo.photo_url} alt={caption} loading={compact ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)}
+      : <img src={photo.photo_url} alt={caption} loading={compact ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)}
         className="aspect-[4/3] w-full object-cover" />}
   </button>;
 }

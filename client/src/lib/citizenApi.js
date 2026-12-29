@@ -10,7 +10,7 @@ export class ApiError extends Error {
 
 export const retryable = (error) => !(error instanceof ApiError) || error.status >= 500 || error.status === 429;
 
-export async function api(path, { body, token, signal, method, timeout = 30000 } = {}) {
+export async function api(path, { body, token, signal, method, timeout = 12000 } = {}) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (signal?.aborted) cancel();
