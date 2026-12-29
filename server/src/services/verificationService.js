@@ -136,11 +136,11 @@ async function validateCapture(input, now, label, { maxAge = Infinity, site, all
     400, label + ' requires a camera capture or supported multipart proof');
   const lat = number(value.lat, label + '.lat', { min: -90, max: 90 });
   const lng = number(value.lng, label + '.lng', { min: -180, max: 180 });
-  if (value.accuracy_m !== undefined) number(value.accuracy_m, label + '.accuracy_m', { max: maxProofDistanceMeters });
+  if (value.accuracy_m !== undefined) number(value.accuracy_m, label + '.accuracy_m');
   requireThat(typeof value.captured_at === 'string' && value.captured_at.includes('T'), 400, label + '.captured_at must be an ISO timestamp');
   const timestamp = Date.parse(value.captured_at);
   const age = now.getTime() - timestamp;
-  requireThat(Number.isFinite(timestamp) && age >= -futureTolerance && age <= maxAge, 422, label + ' capture timestamp is outside its allowed window');
+  requireThat(Number.isFinite(timestamp) && (label === 'report' || (age >= -futureTolerance && age <= maxAge)), 422, label + ' capture timestamp is outside its allowed window');
   if (site) {
     requireThat(haversineMeters(lat, lng, site.center_lat, site.center_lng) <= maxProofDistanceMeters,
       422, label + ' capture must be within 60 metres of the work site');

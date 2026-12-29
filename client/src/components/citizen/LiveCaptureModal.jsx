@@ -12,7 +12,7 @@ const presets = {
   Whitefield: { lat: 12.98275, lng: 77.72872 },
 };
 
-export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
+export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMode }) {
   const dialog = useRef(null);
   const video = useRef(null);
   const demoFrame = useRef(null);
@@ -146,14 +146,14 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit }) {
           </div>
         ) : (
           <>
-            <button type="button" aria-pressed={simulated} onClick={toggleSimulation}
+            {demoMode && <button type="button" aria-pressed={simulated} onClick={toggleSimulation}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-slate-600 underline decoration-slate-400 underline-offset-4 hover:text-blue-800">
               <Video size={14} aria-hidden="true" />{simulated ? t.cameraRealLink : t.cameraTestLink}
-            </button>
+            </button>}
             {cameraStatus && <p role="status" className="text-xs leading-5 text-slate-600">{cameraStatus}</p>}
             {!simulated && (device.camera === 'idle' || device.camera === 'unavailable') && <GlowButton variant="secondary" onClick={device.startCamera}>{t.openCamera}</GlowButton>}
             <Telemetry gps={gps} gpsWeak={gpsWeak} device={device} preset={preset} t={t} />
-            {simulated && <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+            {demoMode && simulated && <label className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-700">
               {t.presets}
               <select value={preset} onChange={(event) => setPreset(event.target.value)} className="min-h-10 max-w-full rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-ink">
                 <option value="">{t.deviceGps}</option>

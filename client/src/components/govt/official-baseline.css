@@ -1,0 +1,91 @@
+.official-baseline {
+  color: #0b0f19;
+}
+.official-baseline .baseline-muted {
+  color: #64748b;
+}
+.official-baseline input,
+.official-baseline select {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #0b0f19;
+  background: #fff;
+}
+.official-baseline table {
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.official-baseline th {
+  color: #64748b;
+  font-weight: 600;
+}
+.official-baseline td,
+.official-baseline th {
+  padding: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+.official-baseline td:not(:first-child) {
+  font-variant-numeric: tabular-nums;
+}
+.official-baseline .baseline-track {
+  height: 6px;
+  border-radius: 99px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.official-baseline .baseline-bar {
+  min-height: 4px;
+  height: 100%;
+  background: #0066ff;
+  border-radius: 6px;
+}
+.official-baseline .baseline-reopen {
+  background: #e11d48;
+}
+.official-baseline .baseline-pill {
+  display: inline-block;
+  border-radius: 99px;
+  padding: 4px 8px;
+  background: #eef2ff;
+  color: #3730a3;
+  white-space: nowrap;
+}
+.official-baseline .baseline-pill-reopen {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+.dark .official-baseline {
+  color: #f8fafc;
+}
+.dark .official-baseline .baseline-muted,
+.dark .official-baseline th {
+  color: #94a3b8;
+}
+.dark .official-baseline input,
+.dark .official-baseline select {
+  color: #f1f5f9;
+  background: #0f172a;
+  border-color: #ffffff1a;
+  color-scheme: dark;
+}
+.dark .official-baseline td,
+.dark .official-baseline th {
+  border-color: #ffffff14;
+}
+.dark .official-baseline .baseline-track {
+  background: #334155;
+}
+.dark .official-baseline .baseline-pill {
+  background: #6366f126;
+  color: #c7d2fe;
+}
+.dark .official-baseline .baseline-pill-reopen {
+  background: #f43f5e26;
+  color: #fda4af;
+}

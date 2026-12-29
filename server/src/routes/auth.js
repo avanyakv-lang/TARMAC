@@ -65,12 +65,12 @@ export function authRoutes({ store, auth }) {
 
   router.post('/auth/login', async (req, res) => {
     const body = payload(req.body);
-    const role = body.role === undefined ? undefined : accountRole(body.role);
+    const role = body.role === undefined ? undefined : choice(body.role, 'Role', [...accountRoles, 'govt']);
     const name = field(body.name, 2, 120, 'Name');
     requireThat(typeof body.password === 'string' && body.password.length <= 128, 401, invalid);
     const users = await store.findUsersByName(name, role);
     const user = users.length === 1 ? users[0] : null;
-    requireThat(verifyPassword(body.password, user?.password_hash) && accountRoles.includes(user.role), 401, invalid);
+    requireThat(verifyPassword(body.password, user?.password_hash) && (accountRoles.includes(user.role) || role === 'govt'), 401, invalid);
     res.set('Cache-Control', 'no-store').json(auth.session(user));
   });
   router.get('/auth/me', auth.roles('citizen', 'contractor', 'govt'), (req, res) => {

@@ -2,18 +2,18 @@ import { Router } from 'express';
 import { found, recordId, requireThat } from '../utils/http.js';
 import { withWorkflow } from '../services/tenderWorkflow.js';
 
-export function quotationRoutes({ store, auth, agnes }) {
+export function quotationRoutes({ store, auth, agnes, storage }) {
   const router = Router();
   const govt = auth.roles('govt');
   router.get('/bids/:bidId/quotation', auth.roles('govt', 'contractor'), async (req, res) => {
     const id = recordId(req.params.bidId, 'Bid ID');
     const bid = await found(store, 'bids', id, 'Bid');
     requireThat(req.user.role === 'govt' || req.user.id === bid.contractor_id, 403, 'Quotation access is restricted');
-    requireThat(bid.quotation_file_data, 404, 'No quotation file attached');
+    requireThat(bid.quotation_file_data || bid.quotation_object, 404, 'No quotation file attached');
     res.set('Cache-Control', 'private, no-store').json({
       quotation_filename: bid.quotation_filename,
       quotation_mime_type: bid.quotation_mime_type,
-      quotation_file_data: bid.quotation_file_data,
+      quotation_file_data: await quotationData(bid, storage),
     });
   });
 
@@ -29,7 +29,9 @@ export function quotationRoutes({ store, auth, agnes }) {
       bids: await tx.list('bids', { tender_id: id }),
     }));
     requireThat(snapshot.bids.length, 409, 'This tender has no bids to compare');
-    const comparison = await agnes.analyzeQuotations(snapshot);
+    const bids = await Promise.all(snapshot.bids.map(async (bid) => bid.quotation_object && bid.quotation_mime_type?.startsWith('image/')
+      ? { ...bid, quotation_file_data: await quotationData(bid, storage) } : bid));
+    const comparison = await agnes.analyzeQuotations({ ...snapshot, bids });
     await withWorkflow(store, async (tx) => {
       const tender = await found(tx, 'tenders', id, 'Tender');
       const current = await tx.list('bids', { tender_id: id }, { mediaLinks: true });
@@ -44,4 +46,10 @@ export function quotationRoutes({ store, auth, agnes }) {
     res.set('Cache-Control', 'no-store').json(comparison);
   });
   return router;
+}
+
+async function quotationData(bid, storage) {
+  if (!bid.quotation_object) return bid.quotation_file_data;
+  const bytes = await storage.readQuotation(bid.quotation_object);
+  return 'data:' + bid.quotation_mime_type + ';base64,' + bytes.toString('base64');
 }

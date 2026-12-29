@@ -18,16 +18,14 @@ export function submitReport(store, input) {
 
 /** Transaction-scoped form used by atomic seed initialization. */
 export async function attachReport(tx, input, { newClusterId } = {}) {
-  const {
-    id, user_id, user_name, lat, lng, bearing, elevation_type, image_data_url, defect_type,
-    severity, estimated_area_m2, road_name, neighborhood, geocode_source, created_at, watermark_hash,
-  } = input;
+  const { photos = [], ...values } = input;
+  const { id, created_at, elevation_type } = values;
   const report = newRow('reports', {
     ...(id === undefined ? {} : { id }),
     ...(created_at === undefined ? {} : { created_at }),
-    user_id, user_name, lat, lng, bearing, elevation_type: elevation_type ?? 'ground',
-    image_sha256: input.image_sha256, visual_hash: input.visual_hash,
-    image_data_url, defect_type, severity, estimated_area_m2, road_name, neighborhood, geocode_source, watermark_hash,
+    ...Object.fromEntries(Object.entries(values).filter(([key, value]) =>
+      value !== undefined && !['comparison', 'verification', 'photos'].includes(key))),
+    elevation_type: elevation_type ?? 'ground',
   }, tx.now);
 
   // The same-elevation lock prevents two nearby submissions from creating separate clusters.
@@ -41,8 +39,12 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
     return { report: submitted, cluster: await tx.get('clusters', submitted.cluster_id), duplicate: true };
   }
 
-  const ward = await tx.lookupWard(report.lat, report.lng);
-  let match = await tx.findNearestCluster(report.lat, report.lng, report.elevation_type, CLUSTER_RADIUS_METERS);
+  const regionAware = !!report.region_status;
+  const ward = regionAware ? { ward_name: report.region_name } : await tx.lookupWard(report.lat, report.lng);
+  const configuredRadius = Number(process.env.CLUSTER_RADIUS_M ?? CLUSTER_RADIUS_METERS);
+  const radius = Number.isFinite(configuredRadius) && configuredRadius > 0 ? configuredRadius : CLUSTER_RADIUS_METERS;
+  let match = await tx.findNearestCluster(report.lat, report.lng, report.elevation_type, radius,
+    report.region_id, regionAware ? report.defect_type : null);
   if (report.image_sha256) {
     const best = await candidateFor(tx, report);
     if (best) match = best.cluster;
@@ -78,7 +80,7 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
   const upvoteCount = (match?.upvote_count ?? 0) + 1;
   const corridorEscalated = Boolean(match?.corridor_escalated || reportCount >= 5);
   const center = weightedCenter(match, report, reportCount);
-  const clusterWard = match ? await tx.lookupWard(center.lat, center.lng) : ward;
+  const clusterWard = match && !regionAware ? await tx.lookupWard(center.lat, center.lng) : ward;
   const conflict = match?.dig_once_conflict ?? await intersectingConflict(tx, report, center);
   const observedPriority = match && severityRank[match.priority] > severityRank[report.severity]
     ? match.priority : report.severity;
@@ -87,6 +89,8 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
     center_lat: center.lat,
     center_lng: center.lng,
     ...wardTags(clusterWard),
+    ...(regionAware && { region_id: report.region_id, region_name: report.region_name,
+      region_status: report.region_status, defect_type: report.defect_type }),
     road_name: match?.geocode_source === 'live' ? match.road_name : report.road_name ?? match?.road_name,
     neighborhood: match?.geocode_source === 'live' ? match.neighborhood : report.neighborhood ?? match?.neighborhood,
     geocode_source: match?.geocode_source === 'live' || report.geocode_source === 'live' ? 'live' : report.geocode_source ?? match?.geocode_source,
@@ -109,6 +113,7 @@ export async function attachReport(tx, input, { newClusterId } = {}) {
     });
 
   const saved = await tx.insert('reports', { ...report, ...wardTags(ward), cluster_id: cluster.id });
+  await Promise.all(photos.map((photo) => tx.insert('report_photos', { ...photo, report_id: saved.id })));
   return { report: saved, cluster, duplicate: false };
 }
 

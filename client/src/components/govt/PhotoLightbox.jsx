@@ -1,4 +1,5 @@
 import { EvidenceImage } from '../EvidenceImage.jsx';
+import { PhotoAudit } from './CitizenPhotoGallery.jsx';
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { formatCoordinates, formatDefect, formatElevation, formatPhotoTime } from './photoTelemetry.js';
@@ -53,13 +54,14 @@ export function PhotoLightbox({ photos, index, street, onSelect, onClose }) {
             <button className={control + ' disabled:opacity-50'} type="button" onClick={() => move(1)} disabled={photos.length < 2}>Next <ArrowRight size={15} aria-hidden="true" /></button>
           </div>
         </div>
+        <PhotoAudit photo={photo} />
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 break-words text-xs sm:grid-cols-3 lg:grid-cols-6">
           <div><dt className="text-slate-600">Reporter</dt><dd>{photo.reporter_name || 'Unavailable'}</dd></div>
           <div><dt className="text-slate-600">Defect</dt><dd>{formatDefect(photo)}</dd></div>
           <div><dt className="text-slate-600">Elevation</dt><dd>{formatElevation(photo)}</dd></div>
           <div><dt className="text-slate-600">Reported at</dt><dd><time dateTime={photo.created_at}>{formatPhotoTime(photo)}</time></dd></div>
           <div><dt className="text-slate-600">GPS</dt><dd className="font-mono tabular-nums">{formatCoordinates(photo)}</dd></div>
-          <div><dt className="text-slate-600">SHA-256 fingerprint</dt><dd className="font-mono tabular-nums">{photo.watermark_hash?.slice(0, 12) || 'Unavailable'}</dd></div>
+          <div><dt className="text-slate-600">SHA-256 fingerprint</dt><dd className="font-mono tabular-nums">{photo.sha256_hash || photo.watermark_hash || 'Unavailable'}</dd></div>
         </dl>
       </footer>
     </div>

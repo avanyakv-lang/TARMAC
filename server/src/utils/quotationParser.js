@@ -4,24 +4,20 @@ const maxBytes = 2_500_000;
 const maxText = 24_000;
 const mimeTypes = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'text/plain', 'text/csv']);
 
-export async function parseQuotation(body) {
+export async function parseQuotation(body, stored) {
   const { quotation_filename: filename, quotation_mime_type: mime, quotation_file_data: data, quotation_notes: notes } = body;
   requireThat(notes === undefined || typeof notes === 'string' && notes.length <= 2000 && !notes.includes('\0'),
     400, 'Quotation notes must be at most 2,000 characters');
   const summary = notes?.trim() ?? '';
-  if (data === undefined && filename === undefined && mime === undefined) {
+  if (!stored && data === undefined && filename === undefined && mime === undefined) {
     return summary ? { quotation_extracted_text: summary } : {};
   }
 
   requireThat(typeof filename === 'string' && filename.trim() && filename.length <= 160 && !/[/\\\u0000-\u001f\u007f]/.test(filename),
     400, 'Quotation filename is invalid');
   requireThat(mimeTypes.has(mime), 415, 'Choose a PDF, JPEG, PNG, WebP, TXT, or CSV quotation');
-  const prefix = 'data:' + mime + ';base64,';
-  requireThat(typeof data === 'string' && data.startsWith(prefix), 400, 'Quotation must be a matching base64 data URI');
-  requireThat(data.length <= prefix.length + Math.ceil(maxBytes / 3) * 4, 413, 'Quotation exceeds 2.5 MB');
-  const encoded = data.slice(prefix.length);
-  const bytes = Buffer.from(encoded, 'base64');
-  requireThat(bytes.length > 0 && bytes.toString('base64') === encoded, 400, 'Quotation base64 is invalid');
+  requireThat(!stored || mime === stored.object.mime_type, 400, 'Quotation type differs from the uploaded file');
+  const bytes = stored?.bytes ?? inlineBytes(data, mime);
   requireThat(bytes.length <= maxBytes, 413, 'Quotation exceeds 2.5 MB');
 
   let text = '';
@@ -58,8 +54,21 @@ export async function parseQuotation(body) {
   }
 
   return {
-    quotation_filename: filename.trim(), quotation_mime_type: mime, quotation_file_data: data,
+    quotation_filename: filename.trim(), quotation_mime_type: mime,
+    ...(stored ? { quotation_object: stored.object } : { quotation_file_data: data }),
     quotation_extracted_text: [text.replaceAll('\0', '').trim().slice(0, maxText - 2050), summary && 'Contractor notes: ' + summary]
       .filter(Boolean).join('\n\n') || null,
   };
+}
+
+function inlineBytes(data, mime) {
+  const prefix = 'data:' + mime + ';base64,';
+  requireThat(typeof data === 'string' && data.startsWith(prefix), 400, 'Quotation must be a matching base64 data URI');
+  requireThat(data.length <= prefix.length + Math.ceil(maxBytes / 3) * 4, 413, 'Quotation exceeds 2.5 MB');
+  const encoded = data.slice(prefix.length);
+  const bytes = Buffer.from(encoded, 'base64');
+  requireThat(bytes.length > 0 && bytes.toString('base64') === encoded, 400, 'Quotation base64 is invalid');
+  requireThat(bytes.length <= maxBytes, 413, 'Quotation exceeds 2.5 MB');
+
+  return bytes;
 }

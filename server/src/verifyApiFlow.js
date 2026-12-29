@@ -52,7 +52,7 @@ const api = await createApiServer({
   storage,
   store, clock, evidenceEnv: {}, demoMode: true, jwtSecret: 'isolated-verification-secret',
   seedDemoData: true, escrowOptions: { keyId: '', keySecret: '' },
-  geocodeOptions: { fetchImpl: async () => Response.json({ address: { road: 'Mahayogi Vemana Road', neighbourhood: 'Koramangala' } }) },
+  geocodeOptions: { provider: 'custom', baseUrl: 'https://geocode.example.test', fetchImpl: async () => Response.json({ address: { road: 'Mahayogi Vemana Road', neighbourhood: 'Koramangala' } }) },
   agnesOptions: { apiKey: '', fetchImpl: forecastFetch }, visionOptions: { visionUrl: '', agnesKey: '' },
 });
 const sockets = [];

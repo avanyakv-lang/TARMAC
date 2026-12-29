@@ -6,6 +6,7 @@ import { authenticateAccount } from '../lib/accountApi.js';
 import { AccountChip } from '../components/auth/AuthWindow.jsx';
 import '../components/contractor/contractor.css';
 import { api } from '../lib/citizenApi.js';
+import { uploadMedia } from '../lib/uploadMedia.js';
 import { contractorProfiles, contractorRequest } from '../lib/contractorApi.js';
 import { useCivicSocket } from '../lib/civicSocket.js';
 import { BidLeaderboard, BidModal } from '../components/contractor/BidModal.jsx';
@@ -110,7 +111,12 @@ export function ContractorPortal({ session }) {
   const bidTender = market?.tenders.find(({ id }) => id === bidId);
   const bidding = bidTender ? market.clusters[bidTender.cluster_id]?.ranked_bids ?? noBids : noBids;
 
-  async function submitBid(body) {
+  async function submitBid(body, file) {
+    if (file) {
+      const { inline, ...upload } = await uploadMedia(session, file.blob, 'quotations');
+      body = { ...body, quotation_filename: file.filename, quotation_mime_type: file.mime,
+        ...(inline ? { quotation_file_data: inline } : { quotation_upload: upload }) };
+    }
     const result = await contractorRequest(session, '/tenders/' + bidTender.id + '/bids', { body, timeout: 38000 });
     const ranked = [...result.bids].sort((a, b) => b.composite_score - a.composite_score || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
     const rank = ranked.findIndex(({ id }) => id === result.bid.id) + 1;

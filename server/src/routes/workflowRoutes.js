@@ -15,7 +15,7 @@ import {
 } from '../services/tenderWorkflow.js';
 import { choice, found, number, payload, recordId, requireThat } from '../utils/http.js';
 
-export function workflowRoutes({ storage, evidenceEnv, store, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }) {
+export function workflowRoutes({ storage, evidenceEnv = process.env, store, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }) {
   const router = Router();
   const mutate = (operation) => withWorkflow(store, operation);
   const govt = auth.roles('govt');
@@ -101,7 +101,12 @@ export function workflowRoutes({ storage, evidenceEnv, store, auth, agnes, visio
     const body = payload(req.body);
     requireThat(body.bid_price === undefined || body.price_inr === undefined || body.bid_price === body.price_inr,
       400, 'bid_price and price_inr must agree');
-    const quotation = await parseQuotation(body);
+    const upload = body.quotation_upload === undefined ? null : payload(body.quotation_upload);
+    requireThat(!(upload && body.quotation_file_data !== undefined), 400, 'Submit one quotation attachment');
+    requireThat(body.quotation_file_data === undefined || ['inline', 'unavailable'].includes(storage.mode),
+      400, 'Upload the quotation directly to media storage before submitting the bid');
+    const stored = upload ? await storage.verifyQuotation(req.user.id, upload) : null;
+    const quotation = await parseQuotation(body, stored);
     const result = await mutate((tx) => placeBid(tx, id, req.user.id, {
       price_inr: body.bid_price ?? body.price_inr, timeline_days: body.timeline_days,
     }, quotation));

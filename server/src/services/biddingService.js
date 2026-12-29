@@ -12,7 +12,7 @@ const riskNote = 'Abandonment Risk Flagged';
 export function exposeBid(tender, bid) {
   const paise = (amount) => BigInt(Math.round(amount * 100));
   const lowBall = paise(bid.price_inr) * 100n < paise(tender.budget_min) * 65n;
-  const { quotation_file_data, quotation_extracted_text, quotation_analysis_json, ...publicBid } = bid;
+  const { quotation_file_data, quotation_object, quotation_extracted_text, quotation_analysis_json, ...publicBid } = bid;
   return { ...publicBid, quotation_attached: Boolean(bid.quotation_filename), low_ball_warning: lowBall, risk_note: lowBall ? riskNote : null };
 }
 
@@ -31,7 +31,8 @@ export async function placeBid(tx, tenderId, userId, values, quotation = {}) {
   const { quotation_comparison_json, ...publicTender } = tender;
   if (prior) {
     const quoteFields = ['quotation_filename', 'quotation_mime_type', 'quotation_file_data', 'quotation_extracted_text'];
-    const sameQuotation = quoteFields.every((key) => (prior[key] ?? null) === (quotation[key] ?? null));
+    const sameQuotation = quoteFields.every((key) => (prior[key] ?? null) === (quotation[key] ?? null))
+      && (prior.quotation_object?.sha256_hash ?? null) === (quotation.quotation_object?.sha256_hash ?? null);
     requireThat(prior.price_inr === price && prior.timeline_days === days && sameQuotation, 409, 'This contractor already has a different bid for this tender');
     return { tender: publicTender, bid: exposeBid(tender, prior), bids: existing.map((bid) => exposeBid(tender, bid)), duplicate: true };
   }

@@ -26,7 +26,7 @@ export function startupDiagnostics(error) {
     has_database_url: Boolean(process.env.DATABASE_URL?.trim()),
     has_jwt_secret: Boolean(process.env.JWT_SECRET?.trim()),
     has_agnes_key: Boolean(process.env.AGNES_API_KEY?.trim()),
-    demo_mode: (process.env.DEMO_MODE?.trim().toLowerCase() || String(process.env.NODE_ENV !== 'production')) === 'true',
+    demo_mode: process.env.DEMO_MODE === 'true',
   };
 }
 

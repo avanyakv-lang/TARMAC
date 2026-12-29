@@ -7,9 +7,11 @@ import { wardCandidates } from './reference.js';
 
 function linkMedia(table, row) {
   const link = (field, url) => /^(data|sb):/.test(row[field]) ? url : row[field];
-  if (table === 'reports') return { ...row, image_data_url: link('image_data_url', '/api/media/reports/' + row.id) };
+  if (table === 'reports') return { ...row, image_data_url: link('image_data_url', '/api/media/reports/' + row.id),
+    photo_url: link('photo_url', '/api/media/reports/' + row.id) };
+  if (table === 'report_photos') return { ...row, photo_url: link('photo_url', '/api/media/report-photos/' + row.id) };
   if (table === 'bids') {
-    const { quotation_file_data, quotation_extracted_text, quotation_analysis_json, ...metadata } = row;
+    const { quotation_file_data, quotation_object, quotation_extracted_text, quotation_analysis_json, ...metadata } = row;
     return metadata;
   }
   if (table !== 'milestones') return row;
@@ -27,7 +29,7 @@ export async function openMemoryStore({ file, clock }) {
     try {
       data = JSON.parse(await readFile(file, 'utf8'));
       for (const table of Object.keys(ledger)) {
-        if (table === 'dig_once_zones' && data[table] === undefined) data[table] = {};
+        if (['dig_once_zones', 'report_photos'].includes(table) && data[table] === undefined) data[table] = {};
         if (!data[table] || typeof data[table] !== 'object' || Array.isArray(data[table])) {
           throw new Error('Invalid mock ledger table: ' + table);
         }
@@ -36,6 +38,7 @@ export async function openMemoryStore({ file, clock }) {
       if (error.code !== 'ENOENT') throw error;
     }
   }
+  data.geocode_cache ??= {};
   let tail = Promise.resolve();
 
   return {
@@ -82,7 +85,7 @@ function memoryTransaction(data, now) {
       throw Object.assign(new Error('Duplicate account name'), { code: '23505', constraint: 'users_role_normalized_name_idx' });
     }
 
-    const uniqueBy = { users: ['email'], bids: ['tender_id', 'contractor_id'], milestones: ['tender_id', 'stage'] }[table];
+    const uniqueBy = { ...(row.object_key && { report_photos: ['object_key'] }), users: ['email'], bids: ['tender_id', 'contractor_id'], milestones: ['tender_id', 'stage'] }[table];
     if (uniqueBy && Object.values(data[table]).some((existing) =>
       existing.id !== row.id && uniqueBy.every((name) => existing[name] === row[name]))) {
       throw Object.assign(new Error('Duplicate record in ' + table), { code: '23505' });
@@ -129,10 +132,12 @@ function memoryTransaction(data, now) {
     },
     async clusterPhotoSummaries() {
       const summaries = new Map();
+      const counts = new Map();
+      for (const photo of Object.values(data.report_photos)) counts.set(photo.report_id, (counts.get(photo.report_id) ?? 0) + 1);
       for (const report of Object.values(data.reports)) {
         if (!report.cluster_id || !report.image_data_url) continue;
         const entry = summaries.get(report.cluster_id) ?? { photo_count: 0, latest: null };
-        entry.photo_count += 1;
+        entry.photo_count += counts.get(report.id) ?? 1;
         if (!entry.latest || compareRows('reports', entry.latest, report) < 0) entry.latest = report;
         summaries.set(report.cluster_id, entry);
       }
@@ -145,9 +150,26 @@ function memoryTransaction(data, now) {
         .filter((user) => (!role || user.role === role) && normalizedName(user.name) === normalizedName(name))
         .slice(0, 2).map((user) => output('users', user));
     },
-    async findNearestCluster(lat, lng, elevation, radius, all = false) {
+    async regionAt() { return null; },
+    async listRegions() { return []; },
+    async tryGeocoderLock() { return true; },
+    async getGeocode(key) {
+      const entry = data.geocode_cache[key];
+      return entry?.expires > Date.now() ? entry.result : undefined;
+    },
+    async saveGeocode(key, result, ttl) {
+      for (const [id, entry] of Object.entries(data.geocode_cache)) {
+        if (entry.expires <= Date.now()) delete data.geocode_cache[id];
+      }
+      data.geocode_cache[key] = { result, expires: Date.now() + ttl };
+      changed = true;
+    },
+    async findNearestCluster(lat, lng, elevation, radius, region, defect) {
+      let all = false;
+      if (typeof region === 'boolean') { all = region; region = undefined; defect = undefined; }
       const nearest = Object.values(data.clusters)
-        .filter((row) => row.elevation_type === elevation && row.status !== 'closed')
+        .filter((row) => row.elevation_type === elevation && row.status !== 'closed'
+          && (!defect || ((row.region_id ?? null) === (region ?? null) && (!row.defect_type || row.defect_type === defect))))
         .map((row) => ({ row, distance: haversineMeters(lat, lng, row.center_lat, row.center_lng) }))
         .filter(({ distance }) => distance <= radius)
         .sort((a, b) => a.distance - b.distance || compare(a.row.id, b.row.id));

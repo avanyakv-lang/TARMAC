@@ -28,6 +28,9 @@ const tags = {
   ward_no: optional(integer(1)), ward_name: optional(text), ward_system: optional(text),
   mla_name: optional(text), ward_engineer: optional(text),
 };
+const region = {
+  region_id: optional(integer(1)), region_name: optional(text), region_status: optional(text),
+};
 const street = { road_name: optional(text), neighborhood: optional(text), geocode_source: optional(text) };
 
 export const ledger = {
@@ -52,6 +55,12 @@ export const ledger = {
     image_sha256: optional(text),
     visual_hash: optional(text),
     evidence_check: optional(json),
+    comparison: optional(json),
+    ...region,
+    description: optional(text), locality: optional(text), city: optional(text), state: optional(text),
+    formatted_address: optional(text), address_status: optional(text),
+    gps_accuracy_m: optional(decimal()), gps_precision_flag: optional(text), timestamp_flag: optional(text),
+    capture_source: optional(text), captured_at: optional(date), server_received_at: optional(date), photo_url: optional(text),
     lat: latitude,
     lng: longitude,
     bearing: optional({ kind: 'number', min: 0, exclusiveMax: 360 }),
@@ -66,6 +75,8 @@ export const ledger = {
   },
   clusters: {
     ...created,
+    ...region,
+    defect_type: optional(text),
     center_lat: latitude,
     center_lng: longitude,
     elevation_type: elevation,
@@ -80,6 +91,12 @@ export const ledger = {
     sla_escalated: flag,
     dig_once_conflict: optional(json),
     ai_brief: optional(json),
+  },
+  report_photos: {
+    ...created,
+    report_id: ref('reports'), object_key: optional(text), photo_url: text,
+    sha256_hash: text, mime_type: text, bytes: integer(1, 5242880),
+    capture_source: oneOf('live_camera', 'gallery_upload'), captured_at: optional(date),
   },
   tenders: {
     ...created,
@@ -116,6 +133,7 @@ export const ledger = {
     quotation_filename: optional(text),
     quotation_mime_type: optional(text),
     quotation_file_data: optional(text),
+    quotation_object: optional(json),
     quotation_extracted_text: optional(text),
     quotation_analysis_json: optional(json),
   },
