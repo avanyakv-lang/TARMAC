@@ -52,6 +52,17 @@ export function authRoutes({ store, auth }) {
     res.status(201).set('Cache-Control', 'no-store').json(auth.session(user));
   });
 
+  // Government accounts must already be provisioned by an administrator.
+  router.post('/auth/government-login', async (req, res) => {
+    const body = payload(req.body);
+    const name = field(body.name, 2, 120, 'Name');
+    requireThat(typeof body.password === 'string' && body.password.length <= 128, 401, invalid);
+    const users = await store.findUsersByName(name, 'govt');
+    const user = users.length === 1 ? users[0] : null;
+    requireThat(verifyPassword(body.password, user?.password_hash) && user?.role === 'govt', 401, invalid);
+    res.set('Cache-Control', 'no-store').json(auth.session(user));
+  });
+
   router.post('/auth/login', async (req, res) => {
     const body = payload(req.body);
     const role = body.role === undefined ? undefined : choice(body.role, 'Role', [...accountRoles, 'govt']);

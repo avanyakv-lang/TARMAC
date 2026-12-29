@@ -1,3 +1,4 @@
+import { evidenceStorage } from './services/storageService.js';
 import { officialBaselineRoutes } from './routes/officialBaseline.js';
 import { envFlag } from './config/env.js';
 import { duringStartup } from './config/startup.js';
@@ -47,6 +48,8 @@ export async function createApiServer({
   jwtSecret,
   agnesOptions,
   visionOptions,
+  evidenceEnv = process.env,
+  storage,
   geocodeOptions,
   reportStorage,
   escrowOptions,
@@ -56,11 +59,12 @@ export async function createApiServer({
 } = {}) {
   const database = store ?? await duringStartup('open_storage', () => createStore({ clock }));
   const demoResetEnabled = demoMode && seedDemoData && ['json', 'memory'].includes(database.mode);
+  const evidence = storage ?? evidenceStorage(evidenceEnv);
   try {
     const auth = await duringStartup('configure_auth', () => createAuth(database, { demoMode, secret: jwtSecret }));
     const escrow = createEscrowService(escrowOptions);
     const geocoder = createGeocodeService({ store: database, ...geocodeOptions });
-    const storage = reportStorage ?? createStorageService();
+    const storage = reportStorage ?? createStorageService({ env: evidenceEnv });
     if (seedDemoData) {
       await duringStartup('seed_demo', async () => {
         await seedStore(database);
@@ -81,6 +85,13 @@ export async function createApiServer({
 
     app.locals.store = database;
     app.disable('x-powered-by');
+    // Keep private object references out of API responses, including mutation receipts.
+    app.set('json replacer', function (key, value) {
+      if (typeof value !== 'string' || !value.startsWith('sb:') || !this.id) return value;
+      if (key === 'image_data_url') return '/api/media/reports/' + this.id;
+      const side = { before_image_url: 'before', after_image_url: 'after', day50_citizen_photo: 'warranty' }[key];
+      return side ? '/api/media/milestones/' + this.id + '/' + side : value;
+    });
     app.use(cors({
       origin: [...new Set([...origins, 'https://localhost'])],
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -108,14 +119,14 @@ export async function createApiServer({
       demo_mode: demoMode,
       media_storage: storage.mode,
       demo_reset_available: demoResetEnabled,
-      provider_status: { ...agnes.status(), geocoder: geocoder.status(), payments: escrow.providerStatus(), wards_loaded: wards.length },
+      provider_status: { evidence: evidenceEnv.SUPABASE_URL && evidenceEnv.SUPABASE_SERVICE_ROLE_KEY ? 'supabase-configured' : 'inline', ...agnes.status(), geocoder: geocoder.status(), payments: escrow.providerStatus(), wards_loaded: wards.length },
       provider_details: { payment_connection: escrow.outcome(), supplemental_wards_loaded: additionalWards.length, storage_mode: database.mode },
     }));
     app.use('/api', authRoutes({ store: database, auth }));
     app.use('/api', officialBaselineRoutes({ store: database, auth }));
     app.use('/api', reportRoutes({ store: database, auth, storage, geocoder, broadcast, demoMode, clock }));
     app.use('/api', regionRoutes(database, geocoder, auth));
-    app.use('/api', readRoutes({ store: database, auth, broadcast, demoMode, serverless }));
+    app.use('/api', readRoutes({ storage: evidence, store: database, auth, broadcast, demoMode, serverless }));
     app.use('/api', quotationRoutes({ store: database, auth, agnes, storage }));
     app.use('/api', workflowRoutes({ store: database, auth, agnes, vision, escrow, geocoder, storage, broadcast, demoMode, demoResetEnabled }));
     app.use((_req, _res, next) => next(new HttpError(404, 'Route not found')));

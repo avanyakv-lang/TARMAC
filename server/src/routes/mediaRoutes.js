@@ -19,11 +19,11 @@ function image(res, data) {
   return res.type(match[1]).send(Buffer.from(match[2], 'base64'));
 }
 
-export function mediaRoutes(store) {
+export function mediaRoutes(store, storage) {
   const router = Router();
   router.get('/media/reports/:id', async (req, res) => {
     const report = await store.get('reports', recordId(req.params.id, 'Report ID'));
-    image(res, report?.image_data_url);
+    image(res, await storage.read(report?.image_data_url));
   });
   router.get('/media/report-photos/:id', async (req, res) => {
     const photo = await store.get('report_photos', recordId(req.params.id, 'Photo ID'));
@@ -32,7 +32,7 @@ export function mediaRoutes(store) {
   router.get('/media/milestones/:id/:side', async (req, res) => {
     const field = proofFields[choice(req.params.side, 'Image', Object.keys(proofFields))];
     const milestone = await store.get('milestones', recordId(req.params.id, 'Milestone ID'));
-    image(res, milestone?.[field]);
+    image(res, await storage.read(milestone?.[field]));
   });
   return router;
 }
@@ -40,11 +40,11 @@ export function mediaRoutes(store) {
 export function withMediaLinks(cluster) {
   return {
     ...cluster,
-    reports: cluster.reports.map((report) => report.image_data_url?.startsWith('data:')
+    reports: cluster.reports.map((report) => /^(data|sb):/.test(report.image_data_url)
       ? { ...report, image_data_url: '/api/media/reports/' + report.id }
       : report),
     milestones: cluster.milestones.map((milestone) => {
-      const links = Object.entries(proofFields).filter(([, field]) => milestone[field]?.startsWith('data:'))
+      const links = Object.entries(proofFields).filter(([, field]) => /^(data|sb):/.test(milestone[field]))
         .map(([side, field]) => [field, '/api/media/milestones/' + milestone.id + '/' + side]);
       return { ...milestone, ...Object.fromEntries(links) };
     }),

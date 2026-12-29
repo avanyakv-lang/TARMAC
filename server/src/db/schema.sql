@@ -281,6 +281,11 @@ END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS milestones_razorpay_order_idx ON milestones (razorpay_order_id)
   WHERE razorpay_order_id IS NOT NULL;
 
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS image_sha256 text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS visual_hash text;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS evidence_check jsonb;
+CREATE INDEX IF NOT EXISTS reports_sha_idx ON reports (image_sha256);
+ALTER TABLE tenders ADD COLUMN IF NOT EXISTS approval_history jsonb;
 -- Official Sahaaya historical archive: additive DDL only, never a cold-start import.
 CREATE TABLE IF NOT EXISTS official_grievances_archive (
  complaint_id text PRIMARY KEY, category text, sub_category text, grievance_date timestamptz,

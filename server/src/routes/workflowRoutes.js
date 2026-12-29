@@ -1,3 +1,5 @@
+import { inspectNearby } from '../services/deduplicationService.js';
+import { minimumBackgroundConfidence } from '../services/verificationService.js';
 import { Router } from 'express';
 import { seedStore } from '../db/seed.js';
 import multer from 'multer';
@@ -13,14 +15,22 @@ import {
 } from '../services/tenderWorkflow.js';
 import { choice, found, number, payload, recordId, requireThat } from '../utils/http.js';
 
-export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, storage, broadcast, demoMode, demoResetEnabled }) {
+export function workflowRoutes({ storage, evidenceEnv = process.env, store, auth, agnes, vision, escrow, geocoder, broadcast, demoMode, demoResetEnabled }) {
   const router = Router();
+  const mutate = (operation) => withWorkflow(store, operation);
   const govt = auth.roles('govt');
   const citizen = auth.roles('citizen');
   const contractor = auth.roles('contractor');
-  const mutate = (operation) => withWorkflow(store, operation);
-
-
+  const approval = (actor, action, operation) => mutate(async tx => {
+    const result = await operation(tx);
+    if (!result.duplicate) {
+      const history = result.tender.approval_history ?? [];
+      await tx.update('tenders', result.tender.id, {
+        approval_history: [...history, { at: tx.now, actor_id: actor.id, action }],
+      });
+    }
+    return result;
+  });
 
   router.post('/reports', citizen, async (req, res) => {
     const body = payload(req.body);
@@ -37,9 +47,11 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, s
     requireThat(!verification.spam_filtered && verification.defects_remaining.includes(body.defect_type),
       422, 'Image failed road-defect verification', verification);
     const location = capture.simulated ? { geocode_source: 'fallback' } : await geocoder.reverse(capture.lat, capture.lng);
+    const comparison = await inspectNearby(store, capture, elevation, body.defect_type, evidenceEnv);
     const result = await submitReport(store, {
+      image_sha256: capture.hash, visual_hash: capture.visual_hash, comparison, verification,
       id, user_id: req.user.id, user_name: req.user.name, lat: capture.lat, lng: capture.lng, bearing,
-      elevation_type: elevation, image_data_url: capture.image_data_url, watermark_hash: capture.watermark_hash,
+      elevation_type: elevation, image_data_url: await storage.save(capture.image_data_url), watermark_hash: capture.watermark_hash,
       defect_type: body.defect_type, severity, estimated_area_m2: estimatedArea,
       road_name: location.road_name ?? (demoMode ? body.road_name?.trim() : undefined),
       neighborhood: location.neighborhood, geocode_source: location.geocode_source,
@@ -79,7 +91,7 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, s
     const scope = req.body?.repair_scope;
     requireThat(scope === undefined || (typeof scope === 'string' && scope.trim().length > 0
       && scope.length <= 4000 && !scope.includes('\u0000')), 400, 'Repair scope must contain 1–4000 characters');
-    const result = await mutate((tx) => approveTender(tx, id, scope?.trim()));
+    const result = await approval(req.user, 'approveTender', (tx) => approveTender(tx, id, scope?.trim()));
     if (!result.duplicate) broadcast('TENDER_APPROVED', { tender_id: result.tender.id, cluster_id: id, status: result.tender.status });
     res.status(result.duplicate ? 200 : 201).json(result);
   });
@@ -107,7 +119,7 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, s
   router.post('/tenders/:id/award', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
     const body = payload(req.body);
-    const result = await mutate((tx) => awardTender(tx, id, recordId(body.bid_id, 'Bid ID'), escrow));
+    const result = await approval(req.user, 'awardTender', (tx) => awardTender(tx, id, recordId(body.bid_id, 'Bid ID'), escrow));
     if (!result.duplicate) emitEscrow(broadcast, id, result.milestones.find(({ stage }) => stage === 'mobilization_30'));
     res.json(result);
   });
@@ -117,6 +129,10 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, s
     const body = payload(req.body);
     const site = await store.transaction((tx) => proofSite(tx, id, req.user.id));
     const evidence = await vision.verifyProof(proofCapture(req, body, 'before'), proofCapture(req, body, 'after'), site);
+    if (!evidence.verification.spam_filtered && !evidence.verification.fraud_alert &&
+        evidence.verification.bg_match_confidence > minimumBackgroundConfidence && !evidence.verification.defects_remaining.length) {
+      for (const shot of [evidence.before, evidence.after]) shot.image_data_url = await storage.save(shot.image_data_url);
+    }
     const result = await mutate((tx) => submitProof(tx, id, req.user.id, evidence));
     broadcast('CLUSTER_UPDATED', { cluster_id: result.clusterId ?? result.tender.cluster_id, tender_id: id });
     requireThat(!result.rejected, 422, 'Completion proof did not pass verification', result.verification);
@@ -125,7 +141,7 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, s
 
   router.post('/tenders/:id/approve-completion', govt, async (req, res) => {
     const id = recordId(req.params.id, 'Tender ID');
-    const result = await mutate((tx) => approveCompletion(tx, id, escrow));
+    const result = await approval(req.user, 'approveCompletion', (tx) => approveCompletion(tx, id, escrow));
     if (!result.duplicate) emitEscrow(broadcast, id, result.milestone);
     res.json(result);
   });
@@ -137,6 +153,9 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, s
 
     const body = payload(req.body);
     const evidence = await vision.verifyWarranty(body.capture ?? body, context.site);
+    requireThat(evidence.capture.image_data_url !== await storage.read(context.completion.after_image_url),
+      422, 'Warranty check-in requires a fresh capture');
+    evidence.capture.image_data_url = await storage.save(evidence.capture.image_data_url);
     const result = await mutate((tx) => warrantyCheckIn(tx, id, evidence, escrow, req.user));
     if (!result.duplicate) {
       if (result.released || result.payment_pending) emitEscrow(broadcast, id, result.milestone);

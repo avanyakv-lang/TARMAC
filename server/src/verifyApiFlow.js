@@ -1,3 +1,4 @@
+import { evidenceStorage } from './services/storageService.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -35,8 +36,21 @@ const forecastFetch = async (url, { signal }) => {
 };
 
 const store = await createStore({ useMock, mockFile: '', clock });
+const objects = new Map();
+const storage = process.argv.includes('--mock-bucket') ? evidenceStorage({
+  SUPABASE_URL: 'https://example.invalid', SUPABASE_SERVICE_ROLE_KEY: 'test',
+}, async (url, options) => {
+  const path = url.split('/').at(-1);
+  if (options.method === 'POST') {
+    if (objects.has(path)) return Response.json({ error: 'Duplicate' }, { status: 409 });
+    objects.set(path, options.body);
+    return Response.json({});
+  }
+  return new Response(objects.get(path));
+}) : evidenceStorage({});
 const api = await createApiServer({
-  store, clock, demoMode: true, jwtSecret: 'isolated-verification-secret',
+  storage,
+  store, clock, evidenceEnv: {}, demoMode: true, jwtSecret: 'isolated-verification-secret',
   seedDemoData: true, escrowOptions: { keyId: '', keySecret: '' },
   geocodeOptions: { provider: 'custom', baseUrl: 'https://geocode.example.test', fetchImpl: async () => Response.json({ address: { road: 'Mahayogi Vemana Road', neighbourhood: 'Koramangala' } }) },
   agnesOptions: { apiKey: '', fetchImpl: forecastFetch }, visionOptions: { visionUrl: '', agnesKey: '' },
@@ -112,6 +126,21 @@ async function run(url, events, otherEvents) {
   assert.equal(submission.verification.yolo_detections[0].label, 'pothole');
   const clusterId = submission.cluster.id;
   assert.equal((await post('/reports', citizen.token, reportBody)).duplicate, true);
+  const replay = await post('/reports', citizen.token, { ...reportBody, id: randomUUID() });
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.cluster.report_count, 1);
+  assert.match(replay.report.image_sha256, /^[0-9a-f]{64}$/);
+  assert.match(replay.report.visual_hash, /^[0-9a-f]{16}$/);
+  await request('/audit/' + clusterId, { token: citizen.token, status: 403 });
+  await request('/export/reports', { status: 401 });
+  await request('/export/reports?format=csv', { token: citizen.token, status: 403 });
+  const exported = await request('/export/reports', { token: engineer.token });
+  assert.ok(exported.some(r => r.id === reportBody.id && r.image_data_url.startsWith('/api/media/')));
+  const photo = await fetch(url + '/api/media/reports/' + reportBody.id);
+  assert.deepEqual(Buffer.from(await photo.arrayBuffer()), testPhotos[0]);
+  const csv = await fetch(url + '/api/export/reports?format=csv', { headers: { Authorization: 'Bearer ' + engineer.token } });
+  assert.equal(csv.status, 200);
+  assert.match(await csv.text(), /id,cluster_id,created_at/);
   await post('/reports', citizen.token, { ...reportBody, severity: 'high' }, 409);
 
   await post('/clusters/' + clusterId + '/approve-tender', engineer.token, {}, 409);
@@ -132,6 +161,9 @@ async function run(url, events, otherEvents) {
   assert.equal(approved.tender.is_starter_tier, true);
   assert.equal((await post('/clusters/' + clusterId + '/approve-tender', engineer.token)).duplicate, true);
 
+  const dossier = await request('/export/audit/' + clusterId, { token: engineer.token });
+  assert.equal(dossier.timeline.filter(e => e.action === 'approveTender' && e.actor_id === engineer.user.id).length, 1);
+  assert.equal(dossier.reports[0].evidence_check.decision, 'new');
   const flagged = await post(tenderPath + '/bid', certified.token, { price_inr: 16000, timeline_days: 4 }, 201);
   assert.equal(flagged.bid.low_ball_warning, true);
   assert.match(flagged.bid.ai_ranking_explanation, /Abandonment Risk Flagged/);
@@ -197,6 +229,18 @@ async function run(url, events, otherEvents) {
   assert.equal(released.contractor.completed_jobs_count, 2);
   assert.equal(released.contractor.kyc_tier, 2);
   assert.equal(released.contractor.trust_score, 78);
+  const finalAudit = await request('/audit/' + clusterId, { token: engineer.token });
+  assert.deepEqual(finalAudit.tenders[0].approval_history.map(event => event.action),
+    ['approveTender','awardTender','approveCompletion']);
+  assert.equal(finalAudit.tenders[0].milestones.length, 3);
+  for (const stage of finalAudit.tenders[0].milestones) {
+    for (const link of [stage.before_image_url, stage.after_image_url, stage.day50_citizen_photo].filter(Boolean)) {
+      const media = await fetch(url + link);
+      assert.equal(media.status, 200);
+      assert.ok((await media.arrayBuffer()).byteLength > 0);
+    }
+  }
+  assert.ok(!JSON.stringify(finalAudit).includes('quotation_file_data'));
   const retry = await post(tenderPath + '/warranty-checkin', citizen.token, { capture: capture(4, reportPoint) });
   assert.equal(retry.duplicate, true);
   assert.equal(retry.milestone.razorpay_payout_id, released.milestone.razorpay_payout_id);

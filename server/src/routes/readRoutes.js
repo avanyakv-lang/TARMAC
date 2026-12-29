@@ -1,3 +1,4 @@
+import { auditRoutes } from './auditRoutes.js';
 import { Router } from 'express';
 import { digOnceRoutes } from './digOnceRoutes.js';
 import { mediaRoutes, withMediaLinks } from './mediaRoutes.js';
@@ -11,11 +12,15 @@ const wardDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
-export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
+export function readRoutes({ storage, store, auth, broadcast, demoMode, serverless }) {
   const router = Router();
 
   router.use(digOnceRoutes({ store, auth, broadcast }));
-  router.use(mediaRoutes(store));
+  if (storage.enabled && !demoMode) {
+    router.use('/media', auth.roles('govt', 'citizen', 'contractor'));
+  }
+  router.use(mediaRoutes(store, storage));
+  router.use(auditRoutes(store, auth));
   router.get('/geo/wards', (req, res) => {
     const layer = choice(req.query.layer ?? 'bbmp', 'layer', ['bbmp', 'gba']);
     res.type('application/geo+json').send(layer === 'gba' ? additionalWardLayer : wardLayer);
@@ -161,7 +166,7 @@ function clusterRecord(cluster, reports, tender, bids, milestones) {
 }
 
 function tenderRecord(tender) {
-  const { quotation_comparison_json, ...publicTender } = tender;
+  const { quotation_comparison_json, approval_history, ...publicTender } = tender;
   return { ...publicTender, is_corridor_resurfacing: isCorridorTender(tender), required_kyc_tier: requiredTenderTier(tender) };
 }
 

@@ -1,3 +1,4 @@
+import { EvidenceImage } from '../EvidenceImage.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronsLeftRight, MapPin } from 'lucide-react';
 import { contractorRequest } from '../../lib/contractorApi.js';
@@ -38,8 +39,8 @@ export function ProofComparison({ before, after, verification }) {
         onPointerCancel={(event) => {
           if (activePointer.current === event.pointerId) activePointer.current = null;
         }}>
-        <img draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-contain" src={after} alt="After repair" />
-        <img draggable={false} className="pointer-events-none absolute inset-0 h-full w-full bg-slate-900 object-contain" src={before} alt="Before repair" style={{ clipPath: 'inset(0 ' + (100 - position) + '% 0 0)' }} />
+        <EvidenceImage draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-contain" src={after} alt="After repair" />
+        <EvidenceImage draggable={false} className="pointer-events-none absolute inset-0 h-full w-full bg-slate-900 object-contain" src={before} alt="Before repair" style={{ clipPath: 'inset(0 ' + (100 - position) + '% 0 0)' }} />
         <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-white/95 px-2 py-1 text-xs font-bold">Before</span>
         <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-white/95 px-2 py-1 text-xs font-bold">After</span>
         <span className="pointer-events-none absolute inset-y-0 w-0.5 bg-white proof-seam" style={{ left: position + '%' }}>
