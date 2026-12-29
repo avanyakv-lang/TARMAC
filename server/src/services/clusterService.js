@@ -28,7 +28,7 @@ export function removeReport(store, reportId, userId) {
     await tx.deleteReport(reportId);
     if (!cluster) return { deleted_cluster: false, cluster_id: null, report_id: reportId };
 
-    const remaining = await tx.list('reports', (item) => item.cluster_id === cluster.id);
+    const remaining = await tx.list('reports', { cluster_id: cluster.id });
     if (remaining.length === 0) {
       await tx.deleteCluster(cluster.id);
       return { deleted_cluster: true, cluster_id: cluster.id, report_id: reportId };

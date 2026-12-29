@@ -129,40 +129,35 @@ export function IssueFolder({ cluster, from = '/citizen', fromLabel = 'Citizen',
   const count = cluster.report_count ?? cluster.upvote_count ?? 1;
 
   return (
-    <Link
-      to={`/issues/${cluster.id}`}
-      state={{ from, fromLabel, cluster }}
-      data-cluster-id={cluster.id}
-      aria-label={`${roadName}, ${ward}, ${pLabel} priority, ${sLabel}, ${count} ${count === 1 ? 'citizen' : 'citizens'} reported`}
-      className={cn(
-        'group relative flex flex-col rounded-[18px] border border-slate-200/80 bg-white/85 p-4 transition-all duration-200',
-        'dark:border-[#26262b] dark:bg-[#141417]',
-        'motion-safe:hover:-translate-y-1 hover:border-[#ff4a1c]/60 hover:shadow-[0_12px_30px_rgba(255,74,28,0.18)]',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4a1c] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0d]'
+    <div data-cluster-id={cluster.id} className="group relative flex flex-col">
+      {onDelete && (
+        <button
+          type="button"
+          disabled={deleting}
+          aria-label={`Delete your complaint for ${roadName}`}
+          title="Delete your complaint"
+          onClick={onDelete}
+          className="absolute right-12 top-3.5 z-10 inline-flex size-7 items-center justify-center rounded-full border border-rose-500/40 bg-rose-500/15 text-rose-400 transition-colors hover:bg-rose-500 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4a1c]"
+        >
+          <Trash2 size={12} aria-hidden="true" />
+        </button>
       )}
-    >
-      {/* Top row: issue code + citizen count badge + optional delete */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-[#8a8a93]">
-          #{String(cluster.id).slice(0, 8)}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {onDelete && (
-            <button
-              type="button"
-              disabled={deleting}
-              aria-label={`Delete your complaint for ${roadName}`}
-              title="Delete your complaint"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onDelete();
-              }}
-              className="inline-flex size-6 items-center justify-center rounded-full border border-rose-500/35 bg-rose-500/12 text-rose-400 transition-colors hover:bg-rose-500 hover:text-white disabled:opacity-50"
-            >
-              <Trash2 size={11} aria-hidden="true" />
-            </button>
-          )}
+      <Link
+        to={`/issues/${cluster.id}`}
+        state={{ from, fromLabel, cluster }}
+        aria-label={`${roadName}, ${ward}, ${pLabel} priority, ${sLabel}, ${count} ${count === 1 ? 'citizen' : 'citizens'} reported`}
+        className={cn(
+          'flex flex-1 flex-col rounded-[18px] border border-slate-200/80 bg-white/85 p-4 transition-all duration-200',
+          'dark:border-[#26262b] dark:bg-[#141417]',
+          'motion-safe:hover:-translate-y-1 hover:border-[#ff4a1c]/60 hover:shadow-[0_12px_30px_rgba(255,74,28,0.18)]',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4a1c] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0d]'
+        )}
+      >
+        {/* Top row: issue code + citizen count badge */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-[#8a8a93]">
+            #{String(cluster.id).slice(0, 8)}
+          </span>
           <span
             data-report-count={count}
             className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 dark:border-[#26262b] dark:bg-[#0b0b0d] dark:text-[#f2f2f2]"
@@ -171,31 +166,31 @@ export function IssueFolder({ cluster, from = '/citizen', fromLabel = 'Citizen',
             {count}
           </span>
         </div>
-      </div>
 
-      {/* Glossy 3D folder icon */}
-      <div className="mx-auto my-4 w-32 transition-transform duration-200 motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:drop-shadow-[0_10px_22px_rgba(255,74,28,0.28)]">
-        <FolderIcon />
-      </div>
-
-      {/* Metadata under folder */}
-      <div className="mt-auto space-y-2 border-t border-slate-200/70 pt-3 dark:border-[#26262b]">
-        <h3 className="line-clamp-2 font-mono text-sm font-bold leading-snug text-ink dark:text-[#f2f2f2] group-hover:text-[#ff4a1c] transition-colors">
-          {roadName}
-        </h3>
-        <p className="truncate font-mono text-[11px] uppercase tracking-[0.1em] text-slate-600 dark:text-[#8a8a93]">
-          {ward}
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-          <span className={cn('inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]', priorityTones[priority] ?? priorityTones.medium)}>
-            {pLabel}
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-700 dark:text-[#f2f2f2]">
-            <span className="size-1.5 rounded-full bg-[#ff4a1c]" aria-hidden="true" />
-            {sLabel}
-          </span>
+        {/* Glossy 3D folder icon */}
+        <div className="mx-auto my-4 w-32 transition-transform duration-200 motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:drop-shadow-[0_10px_22px_rgba(255,74,28,0.28)]">
+          <FolderIcon />
         </div>
-      </div>
-    </Link>
+
+        {/* Metadata under folder */}
+        <div className="mt-auto space-y-2 border-t border-slate-200/70 pt-3 dark:border-[#26262b]">
+          <h3 className="line-clamp-2 font-mono text-sm font-bold leading-snug text-ink dark:text-[#f2f2f2] group-hover:text-[#ff4a1c] transition-colors">
+            {roadName}
+          </h3>
+          <p className="truncate font-mono text-[11px] uppercase tracking-[0.1em] text-slate-600 dark:text-[#8a8a93]">
+            {ward}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+            <span className={cn('inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]', priorityTones[priority] ?? priorityTones.medium)}>
+              {pLabel}
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-700 dark:text-[#f2f2f2]">
+              <span className="size-1.5 rounded-full bg-[#ff4a1c]" aria-hidden="true" />
+              {sLabel}
+            </span>
+          </div>
+        </div>
+      </Link>
+    </div>
   );
 }
