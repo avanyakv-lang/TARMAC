@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { readOfficialArchive } from './officialArchiveQueries.js';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -13,20 +10,13 @@ const { Pool } = pg;
 const lockNamespace = 1413567053;
 const elevationLocks = { ground: 10, flyover: 11, underpass: 12 };
 
-export function postgresPoolOptions(databaseUrl, caFile = process.env.SUPABASE_DB_CA) {
+export function postgresPoolOptions(databaseUrl) {
   if (!databaseUrl?.trim()) throw Object.assign(new Error('DATABASE_URL is required for PostgreSQL storage'), { code: 'DATABASE_URL_REQUIRED' });
   const url = new URL(databaseUrl);
   const local = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname);
   const sslmode = url.searchParams.get('sslmode');
   const options = { connectionString: databaseUrl, max: 5, idleTimeoutMillis: 10000, connectionTimeoutMillis: 8000 };
 
-  if (caFile && (url.hostname.endsWith('.supabase.com') || url.hostname.endsWith('.supabase.co'))) {
-    const ca = readFileSync(resolve(fileURLToPath(new URL('../../', import.meta.url)), caFile), 'utf8');
-    for (const key of [...url.searchParams.keys()]) {
-      if (key.startsWith('ssl')) url.searchParams.delete(key);
-    }
-    return { ...options, connectionString: url.href, ssl: { ca, rejectUnauthorized: true } };
-  }
   // Let explicit certificate verification or client certificates keep pg's native behavior.
   if (['verify-ca', 'verify-full'].includes(sslmode)
     || ['sslrootcert', 'sslcert', 'sslkey'].some((parameter) => url.searchParams.has(parameter))) return options;
@@ -209,17 +199,14 @@ function postgresTransaction(client, now) {
       return rows[0].locked;
     },
     async findNearestCluster(lat, lng, elevation, radius, region, defect) {
-      let all = false;
-      if (typeof region === 'boolean') { all = region; region = undefined; defect = undefined; }
       const { rows } = await client.query(
         'SELECT ' + projection('clusters') + ' FROM clusters'
         + " WHERE status <> 'closed' AND elevation_type = $3 AND ($6::text IS NULL OR (region_id IS NOT DISTINCT FROM $5::integer AND (defect_type = $6 OR defect_type IS NULL)))"
         + ' AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $4, false)'
-        + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), id'
-        + (all ? '' : ' LIMIT 1'),
+        + ' ORDER BY ST_Distance(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, false), id LIMIT 1',
         [lng, lat, elevation, radius, region ?? null, defect ?? null],
       );
-      return all ? rows.map(row => presentRow('clusters', row)) : presentRow('clusters', rows[0]);
+      return presentRow('clusters', rows[0]);
     },
     async deleteDigOnce(id) {
       const { rows } = await client.query('DELETE FROM dig_once_zones WHERE id = $1 RETURNING ' + projection('dig_once_zones'), [toRecordId(id)]);
@@ -256,7 +243,7 @@ const mediaPaths = {
 };
 
 function mediaSql(field, path, suffix = '') {
-  return "CASE WHEN " + field + " ~ '^(data|sb):' THEN '" + path + "' || id::text || '" + suffix + "' ELSE " + field + " END";
+  return "CASE WHEN " + field + " LIKE 'data:%' THEN '" + path + "' || id::text || '" + suffix + "' ELSE " + field + " END";
 }
 
 function sqlValues(table, values) {

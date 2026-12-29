@@ -19,14 +19,6 @@ function save(session) {
   } catch { /* The active tab can retain its session in memory. */ }
 }
 
-export async function signInGovt(name, password) {
-  return signInGovernment(name, password);
-}
-
-export function signOutGovt() {
-  save(null);
-}
-
 export function ensureGovt({ force = false, allowDemo = false } = {}) {
   if (!current) {
     try { current = JSON.parse(sessionStorage.getItem(key)); } catch { /* Sign in below. */ }

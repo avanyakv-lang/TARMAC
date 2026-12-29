@@ -94,7 +94,7 @@ export function createAgnesService({
           body: JSON.stringify({
             model,
             temperature: 0.1,
-            ...(model === 'agnes-3.0-flash' ? {} : { response_format: { type: 'json_object' } }),
+            response_format: { type: 'json_object' },
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: JSON.stringify({

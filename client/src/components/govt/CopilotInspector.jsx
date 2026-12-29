@@ -1,4 +1,3 @@
-import { EvidenceImage } from '../EvidenceImage.jsx';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { GlassCard } from '../ui/GlassCard.jsx';
@@ -106,7 +105,7 @@ export function CopilotInspector({ cluster, photoCount, photoRevision, refresh, 
         </motion.li>;
       })}</ol>
       {completion?.bg_match_confidence != null && <div className="space-y-3">
-        {completion.before_image_url && completion.after_image_url && <div className="grid grid-cols-2 gap-2">{[['Before', completion.before_image_url], ['After', completion.after_image_url]].map(([label, src]) => <figure key={label}><EvidenceImage src={src} alt={label + ' repair photograph'} className="aspect-[4/3] w-full rounded-xl bg-slate-100 object-cover" loading="lazy" /><figcaption className="mt-1 text-xs font-bold">{label}</figcaption></figure>)}</div>}
+        {completion.before_image_url && completion.after_image_url && <div className="grid grid-cols-2 gap-2">{[['Before', completion.before_image_url], ['After', completion.after_image_url]].map(([label, src]) => <figure key={label}><img src={src} alt={label + ' repair photograph'} className="aspect-[4/3] w-full rounded-xl bg-slate-100 object-cover" loading="lazy" /><figcaption className="mt-1 text-xs font-bold">{label}</figcaption></figure>)}</div>}
         <Notice tone={completion.bg_match_confidence < .55 ? 'rose' : completion.status === 'locked' ? 'amber' : 'green'}>Real Pixel Background Match Confidence · <span className="font-mono">{Math.round(completion.bg_match_confidence * 1000) / 10}%</span>{completion.bg_match_confidence < .55 ? ' · Fraud flag' : completion.status === 'locked' ? ' · Proof rejected' : ' · Verified'}</Notice>
         <p className="text-xs text-slate-600">Detected defects: {Array.isArray(completion.defects_detected) ? completion.defects_detected.length : '—'}</p>
         {tender?.status === 'proof_submitted' && <GlowButton disabled={!enabled || !!busy || completion.bg_match_confidence <= .75 || completion.defects_detected?.length !== 0} loading={busy === 'proof'} onClick={() => run('proof', tenderAction('approve-completion'))}>{payments ? 'Approve Proof & Create 50% Test Order' : 'Approve Proof & Release 50% Completion'}</GlowButton>}

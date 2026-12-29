@@ -37,7 +37,7 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
     : device.gps;
   const gpsWeak = !preset && device.gps?.accuracy_m > 60;
   const locked = simulated ? demoReady : viewReady && Boolean(device.stream);
-  const alert = issue ? (t[issue] ?? issue) : null;
+  const alert = issue ? t[issue] : null;
 
   useEffect(() => {
     const node = dialog.current;
@@ -80,26 +80,17 @@ export function LiveCaptureModal({ device, target, t, onClose, onSubmit, demoMod
   }
 
   async function submit() {
-  setBusy(true);
-  setIssue(null);
-  try {
-    const result = await onSubmit(frame.current);
-    if (mounted.current) setReceipt(result);
-  } catch (error) {
-    if (mounted.current) {
-      if (error.status === 422) {
-        const msg = error.details?.spam_filtered
-          ? 'AI Rejected: Image looks blank, blurry, or spam.'
-          : `AI Rejected: Could not detect "${defect}" in this photo. Please retake a clearer shot of the road.`;
-        setIssue(msg);
-      } else {
-        setIssue(error.messageKey ?? error.message ?? (isAudit ? 'auditIssue' : 'reportIssue'));
-      }
+    setBusy(true);
+    setIssue(null);
+    try {
+      const result = await onSubmit(frame.current);
+      if (mounted.current) setReceipt(result);
+    } catch (error) {
+      if (mounted.current) setIssue(error.messageKey ?? (isAudit ? 'auditIssue' : 'reportIssue'));
+    } finally {
+      if (mounted.current) setBusy(false);
     }
-  } finally {
-    if (mounted.current) setBusy(false);
   }
-}
 
   function toggleSimulation() {
     setIssue(null);
