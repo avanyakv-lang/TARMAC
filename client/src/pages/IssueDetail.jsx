@@ -95,17 +95,18 @@ export function IssueDetail() {
   const pinIcon = useMemo(() => makePinIcon(), []);
 
   async function handleDeleteReport(report) {
+    const targetId = report.report_id ?? report.id;
     if (!citizenSession || deletingId) return;
     if (!window.confirm('Delete this complaint? This cannot be undone.')) return;
-    setDeletingId(report.id);
+    setDeletingId(targetId);
     try {
-      const result = await requestAccount(citizenSession, '/reports/' + encodeURIComponent(report.id), { method: 'DELETE' });
+      const result = await requestAccount(citizenSession, '/reports/' + encodeURIComponent(targetId), { method: 'DELETE' });
       notify({ title: 'Complaint deleted', message: result.deleted_cluster ? 'The empty issue folder was removed.' : 'Your report was removed from this issue.', tone: 'success' });
       if (result.deleted_cluster) {
         navigate(backTo, { replace: true });
         return;
       }
-      setReports((prev) => prev.filter((item) => item.id !== report.id));
+      setReports((prev) => prev.filter((item) => (item.report_id ?? item.id) !== targetId));
       if (result.cluster) {
         setCluster((prev) => ({ ...prev, ...result.cluster }));
       } else {
@@ -463,6 +464,7 @@ export function IssueDetail() {
         {reports.length > 0 ? (
           <ol className="space-y-3 border-l border-slate-200 pl-4 dark:border-[#26262b]">
             {reports.map((report) => {
+              const targetId = report.report_id ?? report.id;
               const canDelete = citizenSession && report.user_id === citizenSession.user.id && cluster.status === 'pending_review';
               return (
                 <li key={report.id} className="relative space-y-1 font-mono text-xs">
@@ -479,7 +481,7 @@ export function IssueDetail() {
                         <GlowButton
                           variant="danger"
                           className="min-h-8 px-2.5 py-1 text-[11px]"
-                          loading={deletingId === report.id}
+                          loading={deletingId === targetId}
                           disabled={!!deletingId}
                           onClick={() => handleDeleteReport(report)}
                         >

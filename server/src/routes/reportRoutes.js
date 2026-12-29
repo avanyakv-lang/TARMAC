@@ -91,6 +91,35 @@ export function reportRoutes({ store, auth, storage, geocoder, broadcast, demoMo
     res.status(result.duplicate ? 200 : 201).json({ ...result, report: reportResponse(result.report) });
   });
 
+  router.get('/reports/mine', citizen, async (req, res) => {
+    const mine = await store.transaction(async (tx) => {
+      const rows = await tx.list('reports', { user_id: req.user.id });
+      const clusters = new Map();
+      for (const row of rows) {
+        if (row.cluster_id && !clusters.has(row.cluster_id)) {
+          clusters.set(row.cluster_id, await tx.get('clusters', row.cluster_id));
+        }
+      }
+      return rows
+        .slice()
+        .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+        .map((row) => {
+          const cluster = clusters.get(row.cluster_id);
+          return {
+            id: row.id,
+            cluster_id: row.cluster_id,
+            defect_type: row.defect_type,
+            severity: row.severity,
+            road_name: cluster?.road_name || row.road_name || 'Reported road segment',
+            ward_name: cluster?.ward_name || cluster?.region_name || row.region_name || 'Ward unassigned',
+            cluster_status: cluster?.status ?? 'pending_review',
+            created_at: row.created_at,
+          };
+        });
+    });
+    res.json(mine);
+  });
+
   router.delete('/reports/:id', citizen, async (req, res) => {
     const id = recordId(req.params.id, 'Report ID');
     const result = await removeReport(store, id, req.user.id);

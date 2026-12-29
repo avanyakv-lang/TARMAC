@@ -72,6 +72,8 @@ export function readRoutes({ store, auth, broadcast, demoMode, serverless }) {
         const photos = await tx.list('report_photos', { report_id: report.id }, { mediaLinks: true });
         const item = {
           id: report.id,
+          report_id: report.id,
+          user_id: report.user_id,
           cluster_id: id,
           photo_url: report.image_data_url || null,
           defect_type: report.defect_type,

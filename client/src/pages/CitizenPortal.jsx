@@ -41,6 +41,8 @@ export function CitizenPortal({ session }) {
   const [camera, setCamera] = useState(null);
   const [complaint, setComplaint] = useState(false);
   const [auditResults, setAuditResults] = useState({});
+  const [myReports, setMyReports] = useState([]);
+  const [deletingReportId, setDeletingReportId] = useState('');
 
   const [providers, setProviders] = useState(null);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
@@ -96,6 +98,37 @@ export function CitizenPortal({ session }) {
 
   const resolveAddress = useCallback(({ lat, lng }, signal) =>
     requestAccount(session, '/regions/resolve?lat=' + lat + '&lng=' + lng, { signal }), [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    const controller = new AbortController();
+    requestAccount(session, '/reports/mine', { signal: controller.signal })
+      .then((rows) => { if (!controller.signal.aborted && Array.isArray(rows)) setMyReports(rows); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [session, clusters]);
+
+  const handleDeleteReport = useCallback(async (report) => {
+    if (!session || deletingReportId) return;
+    if (!window.confirm('Delete your complaint for "' + (report.road_name || 'this road') + '"? This cannot be undone.')) return;
+    setDeletingReportId(report.id);
+    try {
+      const result = await requestAccount(session, '/reports/' + encodeURIComponent(report.id), { method: 'DELETE' });
+      setMyReports((prev) => prev.filter((item) => item.id !== report.id));
+      notify({
+        title: 'Complaint deleted',
+        message: result.deleted_cluster ? 'The issue folder was removed.' : 'Your report was removed from this cluster.',
+        tone: 'success',
+      });
+      refresh();
+    } catch (error) {
+      notify({ title: 'Could not delete complaint', message: error.message, tone: 'error' });
+    } finally {
+      setDeletingReportId('');
+    }
+  }, [session, deletingReportId, notify, refresh]);
+
+  const myReportsByCluster = Object.fromEntries(myReports.map((item) => [item.cluster_id, item]));
 
   function openCamera(target = null) {
     device.open();
@@ -214,7 +247,17 @@ export function CitizenPortal({ session }) {
         </Link>}
       </section>
 
-      <CivicLedgerFeed clusters={clusters} loading={loading} failed={failed} onRetry={refresh} t={t} compact={compact} />
+      <CivicLedgerFeed
+        clusters={clusters}
+        loading={loading}
+        failed={failed}
+        onRetry={refresh}
+        t={t}
+        compact={compact}
+        myReportsByCluster={myReportsByCluster}
+        onDeleteReport={handleDeleteReport}
+        deletingReportId={deletingReportId}
+      />
 
       <section id="citizen-warranty" tabIndex={-1} aria-labelledby="citizen-warranty-title" className="space-y-4">
         <div>

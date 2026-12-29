@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { Users } from 'lucide-react';
+import { Trash2, Users } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 
 export const ISSUE_STEPS = ['Reported', 'AI Brief', 'Tender', 'Repair', 'Warranty Paid'];
@@ -120,7 +120,7 @@ export function FolderIcon({ className }) {
 /**
  * Clickable issue folder card linking to /issues/:id.
  */
-export function IssueFolder({ cluster, from = '/citizen', fromLabel = 'Citizen', wardLabel, priorityLabel, statusLabel }) {
+export function IssueFolder({ cluster, from = '/citizen', fromLabel = 'Citizen', wardLabel, priorityLabel, statusLabel, onDelete, deleting = false }) {
   const roadName = cluster.road_name || 'Reported road segment';
   const ward = wardLabel || cluster.ward_name || cluster.region_name || 'Ward unassigned';
   const priority = cluster.priority || 'medium';
@@ -141,18 +141,36 @@ export function IssueFolder({ cluster, from = '/citizen', fromLabel = 'Citizen',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4a1c] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0d]'
       )}
     >
-      {/* Top row: issue code + citizen count badge */}
+      {/* Top row: issue code + citizen count badge + optional delete */}
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-[#8a8a93]">
           #{String(cluster.id).slice(0, 8)}
         </span>
-        <span
-          data-report-count={count}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 dark:border-[#26262b] dark:bg-[#0b0b0d] dark:text-[#f2f2f2]"
-        >
-          <Users size={11} className="text-[#ff4a1c]" aria-hidden="true" />
-          {count}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {onDelete && (
+            <button
+              type="button"
+              disabled={deleting}
+              aria-label={`Delete your complaint for ${roadName}`}
+              title="Delete your complaint"
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onDelete();
+              }}
+              className="inline-flex size-6 items-center justify-center rounded-full border border-rose-500/35 bg-rose-500/12 text-rose-400 transition-colors hover:bg-rose-500 hover:text-white disabled:opacity-50"
+            >
+              <Trash2 size={11} aria-hidden="true" />
+            </button>
+          )}
+          <span
+            data-report-count={count}
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 dark:border-[#26262b] dark:bg-[#0b0b0d] dark:text-[#f2f2f2]"
+          >
+            <Users size={11} className="text-[#ff4a1c]" aria-hidden="true" />
+            {count}
+          </span>
+        </div>
       </div>
 
       {/* Glossy 3D folder icon */}

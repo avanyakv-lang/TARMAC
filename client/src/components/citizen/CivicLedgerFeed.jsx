@@ -5,7 +5,7 @@ import { priorityLevels } from '../../i18n/translations.js';
 import { GlowButton } from '../ui/GlowButton.jsx';
 import { IssueFolder, getIssueStatusLabel } from '../ui/IssueFolder.jsx';
 
-export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t, compact }) {
+export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t, compact, myReportsByCluster, onDeleteReport, deletingReportId }) {
   const [ward, setWard] = useState('');
   const [priority, setPriority] = useState('');
   const availableWards = [...new Set(clusters.map(({ region_name, ward_name }) => region_name || ward_name).filter(Boolean))].sort();
@@ -62,25 +62,31 @@ export function CivicLedgerFeed({ clusters, loading, failed, onRetry, t, compact
 
       <div className={cn('grid gap-4', compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4')}>
         <AnimatePresence initial={false}>
-          {visible.map((cluster) => (
-            <motion.div
-              key={cluster.id}
-              layout="position"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="min-w-0"
-            >
-              <IssueFolder
-                cluster={cluster}
-                from="/citizen"
-                fromLabel="Citizen"
-                wardLabel={t.wards[cluster.ward_name] ?? cluster.ward_name ?? t.unknownWard}
-                priorityLabel={t.status[cluster.priority]}
-                statusLabel={getIssueStatusLabel(cluster, t.steps)}
-              />
-            </motion.div>
-          ))}
+          {visible.map((cluster) => {
+            const myReport = myReportsByCluster?.[cluster.id];
+            const canDelete = myReport && cluster.status === 'pending_review' && onDeleteReport;
+            return (
+              <motion.div
+                key={cluster.id}
+                layout="position"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="min-w-0"
+              >
+                <IssueFolder
+                  cluster={cluster}
+                  from="/citizen"
+                  fromLabel="Citizen"
+                  wardLabel={t.wards[cluster.ward_name] ?? cluster.ward_name ?? t.unknownWard}
+                  priorityLabel={t.status[cluster.priority]}
+                  statusLabel={getIssueStatusLabel(cluster, t.steps)}
+                  onDelete={canDelete ? () => onDeleteReport(myReport) : undefined}
+                  deleting={canDelete && deletingReportId === myReport.id}
+                />
+              </motion.div>
+            );
+          })}
         </AnimatePresence>
       </div>
 
