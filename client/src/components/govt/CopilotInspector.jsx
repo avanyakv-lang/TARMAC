@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EngineeringEstimate } from './EngineeringEstimate.jsx';
 import { motion } from 'framer-motion';
 import { GlassCard } from '../ui/GlassCard.jsx';
 import { GlowButton } from '../ui/GlowButton.jsx';
@@ -31,8 +32,8 @@ export function CopilotInspector({ cluster, photoCount, photoRevision, refresh, 
     setError('');
     setBusy(label);
     try {
-      await govtRequest(path, body, 'POST', label === 'analyze' ? { timeout: 38000 } : undefined);
-      if (label === 'analyze' || label === 'publish') setDraft(null);
+      await govtRequest(path, body, 'POST', label === 'analyze' ? { timeout: 45000 } : undefined);
+      if (label === 'analyze' || label === 'publish' || label === 'estimate') setDraft(null);
       await refresh();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(''); }
@@ -54,11 +55,15 @@ export function CopilotInspector({ cluster, photoCount, photoRevision, refresh, 
       {conflict && <Notice tone="amber"><strong>{conflict.agency} · {conflict.scheduled_date}</strong><p>{brief?.dig_once_advisory || conflict.advice}</p></Notice>}
       {cluster.report_count >= 5 && <Notice tone="rose">5+ Reports — Auto-Upgraded to Full Road Resurfacing{conflict ? ' · Utility clearance required' : ''}</Notice>}
       <div className="space-y-3 rounded-3xl border border-indigo-200/70 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 p-4 dark:border-indigo-400/20 dark:from-indigo-950/75 dark:via-[#111827]/95 dark:to-cyan-950/60">
-        <span className="inline-flex rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900">{brief?.ai_source === 'agnes-deterministic-fallback' ? 'Agnes AI • Rate-card fallback' : brief?.ai_source ? 'Agnes AI • ' + brief.ai_source : 'Agnes AI • Engineering Copilot'}</span>
+        <span className="inline-flex rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-900">{brief?.ai_source === 'agnes-deterministic-fallback' ? 'Engineering estimate • ' + (brief.vision_status === 'failed' || brief.vision_status === 'invalid_response' ? 'Vision fallback' : 'Rate-card calculation') : brief?.ai_source ? 'Agnes AI • ' + brief.ai_source : 'Agnes AI • Engineering Copilot'}</span>
         <div><GlowButton variant="secondary" loading={busy === 'analyze'} disabled={!enabled || !!busy || cluster.status === 'closed'} onClick={() => run('analyze', analyze)}>{brief?.summary ? 'Refresh Brief' : 'Analyze'}</GlowButton></div>
         {busy === 'analyze' && <div aria-label="Analyzing cluster" role="status" className="motion-safe:animate-pulse space-y-2"><div className="h-3 rounded-full bg-indigo-100" /><div className="h-3 w-2/3 rounded-full bg-indigo-100" /></div>}
         {brief?.summary && <>
-          <p className="text-sm leading-6 text-slate-700">{brief.summary}</p>
+          {brief.dimensions && brief.cost_breakdown && <EngineeringEstimate key={id + ':' + JSON.stringify(brief.dimensions)} brief={brief} editable={enabled && !tender && cluster.status === 'pending_review'} busy={!!busy} onRecalculate={(body) => run('estimate', '/clusters/' + id + '/estimate', body)} />}
+          <details className="rounded-2xl border border-slate-200 p-3 dark:border-white/10"><summary className="cursor-pointer text-sm font-bold">Full engineering notes</summary>
+          <p className="mt-3 text-sm leading-6 text-slate-700 dark:text-slate-300">{brief.brief_summary || brief.summary}</p>
+          {brief.assumptions?.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-slate-600 dark:text-slate-400">{brief.assumptions.map((note, i) => <li key={i}>{note}</li>)}</ul>}
+          {brief.utility_or_drainage_flags?.map((note, i) => <Notice key={i} tone="amber">{note}</Notice>)}
           {brief.weather_advisory && <Notice tone="blue">Monsoon buffer · {brief.monsoon_buffer_days} days<p>{brief.weather_advisory}</p></Notice>}
           <table className="w-full text-left text-xs"><caption className="mb-2 text-left text-sm font-bold">BBMP rate-card estimate</caption><tbody className="divide-y divide-slate-200">
             <tr><th className="py-2">Estimated area</th><td className="font-mono">{brief.estimated_area_m2} m²</td></tr>
@@ -68,6 +73,7 @@ export function CopilotInspector({ cluster, photoCount, photoRevision, refresh, 
           </tbody></table>
           <p className="font-mono text-xs leading-5 text-slate-700">{brief.rate_card_formula}</p>
           {brief.inspection_checklist?.length > 0 && <div><h3 className="text-sm font-bold">Inspection checklist</h3><ul className="mt-1 list-disc space-y-1 pl-4 text-xs leading-5 text-slate-700">{brief.inspection_checklist.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+          </details>
           {brief.tender_draft && <label className="grid gap-2 text-sm font-bold">Tender draft<textarea className="rounded-xl border border-slate-200 bg-white p-3 text-sm font-normal" rows={4} maxLength={4000} value={scope} onChange={(event) => setDraft(event.target.value)} readOnly={!!tender} /></label>}
           {!tender && <GlowButton loading={busy === 'publish'} disabled={!enabled || !!busy || !scope.trim() || cluster.status !== 'pending_review'} onClick={() => run('publish', '/clusters/' + id + '/approve-tender', { repair_scope: scope.trim() })}>Human Sign-Off: Approve &amp; Publish Micro-Tender</GlowButton>}
         </>}

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { recalculateBrief, validateDimensions } from '../services/engineeringEstimate.js';
 import { seedStore } from '../db/seed.js';
 import multer from 'multer';
 import { maxImageBytes } from '../services/imageAnalysis.js';
@@ -61,16 +62,40 @@ export function workflowRoutes({ store, auth, agnes, vision, escrow, geocoder, s
       requireThat(cluster.status !== 'closed', 409, 'Closed clusters cannot be analyzed');
       const reports = await tx.list('reports', { cluster_id: id });
       requireThat(reports.length > 0, 409, 'The cluster has no reports to analyze');
-      return { cluster, reports };
+      const photos = [];
+      for (const report of reports) {
+        photos.push(...await tx.list('report_photos', { report_id: report.id }));
+        if (photos.length) break;
+      }
+      return { cluster, reports, photos };
     });
     const brief = await agnes.generateEngineeringBrief(snapshot);
     await mutate(async (tx) => {
       const latest = await found(tx, 'clusters', id, 'Cluster');
       requireThat(latest.status === snapshot.cluster.status && latest.priority === snapshot.cluster.priority
         && latest.report_count === snapshot.cluster.report_count
+        && JSON.stringify(latest.ai_brief) === JSON.stringify(snapshot.cluster.ai_brief)
         && latest.dig_once_conflict?.zone_id === snapshot.cluster.dig_once_conflict?.zone_id, 409, 'Cluster changed during analysis. Request a new brief');
       await tx.update('clusters', id, { ai_brief: { ...brief, analyzed_report_count: latest.report_count } });
     });
+    res.json(brief);
+  });
+
+  router.post('/clusters/:id/estimate', govt, async (req, res) => {
+    const id = recordId(req.params.id, 'Cluster ID');
+    const body = payload(req.body);
+    const dimensions = validateDimensions(body.dimensions);
+    requireThat(body.confirmed === true, 400, 'Confirm the dimensions before recalculating');
+    const brief = await mutate(async (tx) => {
+      const cluster = await found(tx, 'clusters', id, 'Cluster');
+      requireThat(cluster.status === 'pending_review' && !(await tx.list('tenders', { cluster_id: id })).length,
+        409, 'Published tender estimates cannot be changed');
+      requireThat(cluster.ai_brief?.analyzed_report_count === cluster.report_count, 409, 'Refresh the brief after new reports');
+      const updated = recalculateBrief(cluster, dimensions);
+      await tx.update('clusters', id, { ai_brief: updated });
+      return updated;
+    });
+    broadcast('CLUSTER_UPDATED', { cluster_id: id });
     res.json(brief);
   });
 

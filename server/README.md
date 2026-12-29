@@ -103,3 +103,111 @@ Shared filters: zone, ward, sub_category, status, mode, date_from, date_to. Date
 Tests: node scripts/verifyOfficialBaseline.mjs. Integration checks use dev-only @electric-sql/pglite, @electric-sql/pglite-postgis and @electric-sql/pglite-socket; install these outside production dependencies, or set TARMAC_PGLITE_MODULE_ROOT to a directory containing them. The script uses an isolated in-memory PostGIS database and tests real SQL, repeat imports, privacy/date cleaning, all endpoint role guards, and the actual VERCEL=1 adapter with demo/seeding off. It never writes the configured Neon database. Run npm --prefix client run build; on this Windows sandbox the esbuild config loader cannot traverse a protected parent, so use npm --prefix client run build -- --configLoader native. This only changes build invocation, not the deployment config.
 
 The government route is excluded by the existing Android build condition. No Capacitor, Citizen, Contractor or Android source changes are required, and the APK does not need rebuilding for this government-web-only feature. Existing unrelated working-tree changes must be reviewed separately before committing; never git add the entire working tree automatically.
+
+## Structured Agnes engineering estimates
+
+The government `POST /api/clusters/:id/analyze` endpoint now returns dimensions,
+materials quantities and deterministic costs in addition to the existing brief fields.
+The configured `agnes-2.5-flash` endpoint passed an image-input capability probe
+using a synthetic red/blue JPEG. The former engineering-brief request sent text
+only; the separate citizen-verification and quotation flows already supported image
+inputs and have not been changed.
+
+Photo retrieval is read-only. The estimate loader accepts only generated complaint
+keys under the exact configured Supabase `S3_PUBLIC_BASE_URL` public bucket, or
+already-stored inline JPEG/PNG/WebP data. It rejects redirects, arbitrary origins,
+credentials/query strings, unsupported MIME types and images over 3 MiB or 20 MP.
+Decoded images are re-encoded as metadata-free JPEGs at at most 1280 px before
+Agnes receives the image bytes. No storage upload code or credentials are changed.
+Public URL format reference: https://supabase.com/docs/guides/storage/serving/downloads
+
+Dimension priority: saved officer confirmation > valid photo-vision estimate >
+largest stored reported area > configurable default band. Reports within a cluster
+may duplicate the same pothole, so their areas are not summed. The current report
+schema stores `estimated_area_m2`, not measured length/width/depth; converting area
+to a rectangle and assuming depth is explicitly disclosed. A stored area may also
+originate from the form's default value. Uncalibrated photo confidence is capped at
+medium, or low when no scale cue exists. A single-patch result does not establish a
+whole corridor resurfacing quantity; corridor flags and the full-resurfacing
+rate/tender tier remain unchanged (subject to temporary utility-conflict patches).
+
+Rates remain in `src/data/bbmpRates.json`: this repository explicitly labels them
+illustrative, not verified procurement prices. `engineeringEstimateConfig.json`
+contains labelled planning assumptions: 1 × 1 m × 5 cm default band, 5 cm wearing
+course threshold, and ±40/25/15% uncertainty bands. Deeper patches provisionally
+include granular base below the wearing course. The bundled base-stabilization
+rate is an explicit planning proxy, not a certified WMM material price. Utility
+conflicts force a temporary cold-mix recommendation. Engineering sign-off is
+still required and no tenders or payments are automatically approved.
+
+There are no separate emulsion, cold-mix, bituminous-concrete, granular-base or
+labour unit rates in the existing card. Material `unit_rate_inr` / `amount_inr`,
+`materials_inr`, and `labor_and_machinery_inr` are therefore `null`, not zero.
+Configurable material-rate slots default to null. If supplied after verification,
+they are reference-only and are not added again to the bundled estimate.
+Tack coat is an application area in m², not invented litres; asphalt and base
+quantities are compacted m³, not invented bag counts or density conversions.
+Totals use bundled m² rates plus the existing 8% mobilization, rounded to paise.
+GST/contingency is not added. Range percentages are planning allowances, not
+statistical confidence intervals or official schedule rates.
+
+Officer recalculation uses the existing govt authorization middleware:
+
+```http
+POST /api/clusters/:id/estimate
+Content-Type: application/json
+Authorization: Bearer <officer session>
+
+{"dimensions":{"length_m":2,"width_m":1,"depth_cm":4},"confirmed":true}
+```
+
+This endpoint calls no external service. It is restricted to current briefs on
+pending clusters without a published tender. The original pre-override estimate,
+latest officer confirmation and most recent 20 overrides remain in the existing
+`clusters.ai_brief` JSONB field for audit; refresh preserves them. The first
+original estimate is never dropped by history truncation. No schema migration is
+required. Analysis refuses to overwrite a concurrently changed brief.
+
+The response includes `dimensions`, `estimation_source`, `surface_area_sqm`,
+`excavation_volume_cum`, `materials`, `cost_breakdown`, `rate_card_version`,
+`assumptions`, `brief_summary`, `vision_estimate`, and `vision_status`.
+Legacy `repair_type`, `estimated_area_m2`, budget-band, forecast, checklist and
+tender-draft fields remain available. Vision HTTP failures or malformed responses
+set the instance's Agnes status to fallback; no-photo/disabled/image-unavailable
+results are identified separately and never presented as AI measurements.
+`AGNES_VISION_ENABLED=false` can opt out of image inference for a text-only model;
+no environment changes are needed for the currently verified model.
+
+Example outputs using the existing illustrative rates (medium confidence):
+
+```json
+{
+  "shallow": {
+    "dimensions": {"length_m":2,"width_m":1,"depth_cm":4},
+    "surface_area_sqm":2, "excavation_volume_cum":0.08,
+    "materials": [
+      {"item":"Tack coat / bitumen emulsion","quantity":2,"unit":"m²","unit_rate_inr":null,"amount_inr":null},
+      {"item":"Cold-mix asphalt","quantity":0.08,"unit":"m³","unit_rate_inr":null,"amount_inr":null}
+    ],
+    "total_inr":1339.2,"estimate_range_inr":{"min":1004.4,"max":1674}
+  },
+  "deep": {
+    "dimensions": {"length_m":2,"width_m":1,"depth_cm":20},
+    "surface_area_sqm":2,"excavation_volume_cum":0.4,
+    "materials": [
+      {"item":"Tack coat / bitumen emulsion","quantity":2,"unit":"m²","unit_rate_inr":null,"amount_inr":null},
+      {"item":"WMM / granular base","quantity":0.3,"unit":"m³","unit_rate_inr":null,"amount_inr":null},
+      {"item":"Bituminous concrete","quantity":0.1,"unit":"m³","unit_rate_inr":null,"amount_inr":null}
+    ],
+    "total_inr":3520.8,"estimate_range_inr":{"min":2640.6,"max":4401}
+  }
+}
+```
+
+Run `node scripts/verifyEngineeringEstimate.mjs` from the repo root. It verifies
+math, JSON validation, image guards, source priority, malformed-response fallback,
+real Express RBAC and officer recalculation against an isolated in-memory ledger.
+It never connects to Neon or writes production data. The UI changes for this
+feature are confined to government components; Citizen/Contractor routes and
+Android native sources are not changed by this feature. No Android APK rebuild
+is required for the desktop government view.

@@ -1,0 +1,8 @@
+{
+  "version": "tarmac-planning-assumptions-v1",
+  "source": "Configurable planning assumptions, not a certified PWD specification. Field verification required.",
+  "fallback_dimensions": { "length_m": 1, "width_m": 1, "depth_cm": 5 },
+  "wearing_course_cm": 5,
+  "uncertainty_pct": { "low": 40, "medium": 25, "high": 15 },
+  "material_unit_rates_inr": { "tack_coat_sqm": null, "cold_mix_cum": null, "bituminous_concrete_cum": null, "granular_base_cum": null }
+}
