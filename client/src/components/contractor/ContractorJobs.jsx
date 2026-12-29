@@ -30,6 +30,14 @@ export function ContractorJobs({ jobs, openProof }) {
             <StatusBadge status={job.status} />
           </div>
           <p className="text-xs text-slate-600">{tender.title}</p>
+          <p className="rounded-xl border border-slate-200 p-3 text-sm dark:border-white/10">{tender.status === 'proof_submitted'
+            ? 'Proof received. The completion milestone is pending ward engineer approval.'
+            : tender.status === 'warranty_hold'
+              ? milestones.some(m => m.stage === 'warranty_20' && m.day50_ready)
+                ? 'Citizen check-in is open. The final 20% awaits a verified follow-up photo.'
+                : 'The final 20% is held until the citizen warranty check-in becomes eligible and is verified.'
+              : verification ? 'Review the proof result below and submit a new before/after pair for verification.'
+                : 'Complete the repair and submit before/after proof to request the 50% completion milestone.'}</p>
           <ol className="space-y-2" aria-label="Escrow milestones">
             {stages.map(([stage, label]) => {
               const milestone = milestones.find((item) => item.stage === stage);

@@ -89,7 +89,7 @@ export function PhotoAudit({ photo }) {
     precision && precision + (gps !== 'manual_pin' && accuracy != null ? ' ±' + Math.round(accuracy) + ' m' : ''),
     timestamp === 'delayed_or_offline' ? 'Delayed / Offline Upload' : timestamp === 'clock_skew' ? 'Device Clock Skew' : null,
   ].filter(Boolean);
-  return <>{!!flags.length && <p className="flex flex-wrap gap-1">{flags.map((flag) =>
+  return <><p className="break-all text-xs">Report tracking ID <code>{photo.report_id ?? photo.id}</code></p>{!!flags.length && <p className="flex flex-wrap gap-1">{flags.map((flag) =>
     <span key={flag} className="rounded-full bg-slate-100 px-2 py-1 font-mono text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-200">{flag}</span>)}</p>}
     {hash && <p className="break-all font-mono text-[11px] text-slate-600" title={hash}>SHA-256 {hash.slice(0, 12)}…</p>}</>;
 }

@@ -124,6 +124,14 @@ try {
   };
   assert.ok(JSON.stringify(complaint).length < 2000 && !JSON.stringify(complaint).includes('base64,'));
   const report = await json('/reports', { token: citizen.token, body: complaint, status: 201 });
+  // Simulate a successful submission whose response never reached the phone.
+  const replay = await json('/reports', { token: citizen.token, body: { ...complaint, offline_queued: true } });
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.report.id, complaint.id);
+  assert.equal(replay.cluster.id, report.cluster.id);
+  assert.equal(replay.cluster.report_count, report.cluster.report_count);
+  const gallery = await json('/clusters/' + report.cluster.id + '/reports');
+  assert.equal(gallery.filter(item => item.report_id === complaint.id).length, 1);
   const publishedKey = photo.object_key.replace(/^incoming\//, '');
   assert.equal(report.report.photo_url, base + '/' + publishedKey);
   assert.ok(!objects.has('tarmac-media/' + photo.object_key));

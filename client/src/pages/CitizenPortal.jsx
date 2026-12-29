@@ -142,7 +142,7 @@ export function CitizenPortal({ session }) {
     const title = result.duplicate ? 'alreadyLogged' : result.cluster.report_count > 1 ? 'merged' : 'logged';
     notify({ title: t[title], tone: 'success' });
     refresh();
-    return { title, verification: result.verification };
+    return { title, report: result.report, cluster: result.cluster, verification: result.verification };
   }
 
   const audits = clusters.filter((item) => item.tender?.status === 'warranty_hold' || warrantyMilestone(item)?.day50_verified)

@@ -19,6 +19,17 @@ function loadWards(layer) {
   return wardRequests.get(layer);
 }
 
+function decision(item) {
+  if (item.status === 'pending_review' && item.sla_escalated) return [0, 'Review overdue complaint'];
+  if (item.tender?.status === 'proof_submitted') return [1, 'Verify completion proof'];
+  if (item.status === 'pending_review') return [2, item.ai_brief?.tender_draft ? 'Review tender draft' : 'Assess reported damage'];
+  if (item.status === 'tender_open' && item.ranked_bids?.length) return [3, 'Evaluate bids'];
+  if (item.status === 'tender_open') return [4, 'Awaiting contractor bids'];
+  if (item.status === 'warranty_hold') return [4, 'Monitor warranty check-in'];
+  return [4, 'Awaiting contractor proof'];
+}
+const priorityRank = { high: 0, medium: 1, low: 2 };
+
 export function GovtDashboard() {
   const [view, setView] = useState('live');
   const [session, setSession] = useState(null);
@@ -30,7 +41,7 @@ export function GovtDashboard() {
   const [data, setData] = useState({ clusters: [], stats: null, health: null, zones: null });
   const [layers, setLayers] = useState({ ward: 'gba', clusters: true, zones: true });
   const [wards, setWards] = useState({});
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get('cluster'));
   const [detail, setDetail] = useState(null);
   const [focus, setFocus] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -119,8 +130,9 @@ export function GovtDashboard() {
     ...regions.map((item) => [item.id, item.name]),
   ]).entries()].sort((a, b) => (a[1] ?? '').localeCompare(b[1] ?? ''));
   const clusters = allClusters.filter((item) => !region || (region === 'unmapped' ? item.region_id == null : String(item.region_id) === region));
-  const queue = clusters.filter(({ status }) => status !== 'closed');
-  const listedCluster = clusters.find(({ id }) => id === selected) ?? queue.find(({ priority }) => priority === 'high') ?? queue[0];
+  const queue = clusters.filter(({ status }) => status !== 'closed').sort((a, b) => decision(a)[0] - decision(b)[0]
+    || priorityRank[a.priority] - priorityRank[b.priority] || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  const listedCluster = clusters.find(({ id }) => id === selected) ?? queue[0];
   const detailId = listedCluster?.id;
   const cluster = detail && detail.id === detailId ? detail.value : listedCluster;
   useEffect(() => {
@@ -226,10 +238,11 @@ export function GovtDashboard() {
         {wardError && <div role="alert" className="flex items-center gap-2 text-sm text-rose-800">{wardError}<GlowButton variant="secondary" onClick={() => loadBoundary(layers.ward)}>Retry</GlowButton></div>}
         {wards[layers.ward] && <p className="text-xs font-semibold text-slate-600" aria-live="polite">{wards[layers.ward].features.length} ward boundaries loaded</p>}
         <BengaluruMap {...{ layers, setLayers, zones, clusters, focus }} wards={wards[layers.ward]} onSelect={selectFromMap} />
-        <h3 className="pt-1 text-sm font-bold">Active clusters</h3>
+        <h3 className="pt-1 text-sm font-bold">Officer decision queue</h3>
+        {!queue.length && <p className="text-sm text-slate-600">No active cases in this view.</p>}
         <ul className="max-h-64 space-y-1 overflow-auto">
           {queue.map((item) => <li key={item.id}><button type="button" aria-pressed={item.id === cluster?.id} onClick={() => select(item, true)} className={'flex min-h-10 w-full flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold ' + (item.id === cluster?.id ? 'bg-blue-100 text-blue-900' : 'bg-slate-50 text-slate-700')}>
-            <span>{clusterName(item)}</span><span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{clusterName(item)}<small className="block text-left">{decision(item)[1]}</small></span><span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>{item.sla_escalated ? 'SLA escalated' : item.priority} · {item.upvote_count} upvotes</span>
               <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 font-mono tabular-nums dark:bg-slate-800 dark:text-slate-200"><Camera size={12} aria-hidden="true" />{item.photo_count ?? 0} {(item.photo_count ?? 0) === 1 ? 'photo' : 'photos'}</span>
             </span>

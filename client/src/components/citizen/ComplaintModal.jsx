@@ -150,7 +150,7 @@ export function ComplaintModal({ language, t, onClose, onSubmit, resolveAddress 
     setError('');
     try {
       const result = await onSubmit({ ...location, id: draftId.current, description, photos, defect_type: defect, elevation_type: elevation });
-      if (active.current) { setReceipt(result.title); stopCamera(); }
+      if (active.current) { setReceipt(result); stopCamera(); }
     } catch (failure) { if (active.current) setError(t[failure.messageKey] || failure.message); }
     finally { if (active.current) setBusy(''); }
   }
@@ -181,7 +181,21 @@ export function ComplaintModal({ language, t, onClose, onSubmit, resolveAddress 
       <button type="button" aria-label={copy.cancel} onClick={onClose} disabled={busy === 'submit'} className="frosted-chrome grid size-11 shrink-0 place-items-center rounded-full"><X size={19} /></button>
     </div>
     {receipt ? <div className="space-y-4">
-      <p className="rounded-2xl bg-emerald-100 p-4 font-semibold text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200" role="status">{t[receipt]}</p>
+      <p className="rounded-2xl bg-emerald-100 p-4 font-semibold text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200" role="status">{t[receipt.title]}</p>
+      <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-4">
+        <Photo photo={photos[0]} label={copy.photo} />
+        <div className="space-y-1">
+          <p className="font-bold">{receipt.report?.road_name || address?.road_name || description || (language === 'kn' ? 'ರಸ್ತೆ ಹೆಸರು ಲಭ್ಯವಿಲ್ಲ' : 'Street name unavailable')}</p>
+          <p>{receipt.report?.region_name || receipt.report?.ward_name || address?.region_name || (language === 'kn' ? 'ವಾರ್ಡ್ ಗುರುತಿಸಲಾಗಿಲ್ಲ' : 'Ward unassigned')}</p>
+        </div>
+      </div>
+      <div><p className="eyebrow">{language === 'kn' ? 'ವರದಿ ಸಂಖ್ಯೆ' : 'Report tracking ID'}</p>
+        <code className="select-all break-all text-sm">{receipt.report?.id || draftId.current}</code></div>
+      <p className="text-sm">{receipt.title === 'queued' ? t.queuedMessage : receipt.cluster?.status === 'pending_review'
+        ? (language === 'kn' ? 'ಮುಂದೆ ವಾರ್ಡ್ ಎಂಜಿನಿಯರ್ ಈ ಸ್ಥಳದ ವರದಿಗಳನ್ನು ಪರಿಶೀಲಿಸುತ್ತಾರೆ.' : 'Next, the ward engineer reviews the reports for this location.')
+        : (language === 'kn' ? 'ದುರಸ್ತಿ ಪ್ರಗತಿಯನ್ನು ಸಾರ್ವಜನಿಕ ಲೆಡ್ಜರ್‌ನಲ್ಲಿ ನೋಡಿ.' : 'Follow this repair in the public ledger for its next update.')}</p>
+      {receipt.cluster?.id && <a className="block text-sm font-semibold underline" href={'/govt?cluster=' + encodeURIComponent(receipt.cluster.id)}>
+        {language === 'kn' ? 'ಅಧಿಕಾರಿ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಸ್ಥಳವನ್ನು ತೆರೆಯಿರಿ' : 'Open location in officer dashboard'}</a>}
       <GlowButton onClick={onClose}>{copy.done}</GlowButton>
     </div> : <form className="space-y-5" onSubmit={submit}>
       <fieldset disabled={!!busy} className="min-w-0 space-y-3">
@@ -282,7 +296,7 @@ function Photo({ photo, label, remove }) {
     return () => URL.revokeObjectURL(objectUrl);
   }, [photo.blob]);
   return <div className="relative min-w-0">
-    {url && <img src={url} alt="" className="aspect-square w-full rounded-xl object-cover" />}
-    <button type="button" aria-label={label} onClick={remove} className="absolute right-0 top-0 grid size-10 place-items-center rounded-full bg-slate-950/75 text-white"><X size={17} /></button>
+    {url && <img src={url} alt={remove ? '' : label} className="aspect-square w-full rounded-xl object-cover" />}
+    {remove && <button type="button" aria-label={label} onClick={remove} className="absolute right-0 top-0 grid size-10 place-items-center rounded-full bg-slate-950/75 text-white"><X size={17} /></button>}
   </div>;
 }

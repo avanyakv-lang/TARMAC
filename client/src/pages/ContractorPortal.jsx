@@ -211,6 +211,7 @@ function TenderCard({ tender, cluster, user, enabled, onBid }) {
       {!locked && !existing && <GlowButton disabled={!enabled} onClick={() => onBid(tender.id)}>Prepare bid</GlowButton>}
       {existing && <span className="text-xs font-bold text-emerald-800">Bid submitted</span>}
     </div>
+    {existing && <p className="text-sm font-semibold">Your bid is recorded. The ward engineer reviews the ranked bids and selects a contractor.</p>}
     {locked && <div className="frosted-chrome flex items-start gap-2 rounded-2xl p-3 text-xs font-semibold text-indigo-900"><LockKeyhole size={16} className="shrink-0" aria-hidden="true" /><p>Tier-2 access required. Complete 2 verified starter jobs to unlock corridor and specialist tenders.</p></div>}
     {bids.length > 0 && <details open className="rounded-xl border border-slate-100 p-2.5"><summary className="mb-2 cursor-pointer text-xs font-bold">60/25/15 leaderboard</summary><BidLeaderboard bids={bids} /></details>}
   </GlassCard>;
