@@ -1,6 +1,10 @@
 import { Capacitor } from '@capacitor/core';
 
 export const isAndroidApp = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+export const isStandalonePwa =
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator?.standalone === true);
+export const isAppMode = isAndroidApp || isStandalonePwa;
 const apiBase = import.meta.env.MODE === 'android'
   ? (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
   : '';

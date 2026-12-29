@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, ChevronDown, Compass, Download, HardHat, Moon, Sun } from 'lucide-react';
+import { Camera, ChevronDown, Compass, Download, HardHat, Landmark, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { useAccount, validAccount } from '../../lib/accountApi.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useCivicSocket } from '../../lib/civicSocket.js';
 import { cn } from '../../lib/cn.js';
+import { isAppMode } from '../../utils/platform.js';
 
-const routes = [
+const allRoutes = [
   { to: '/', label: 'Overview', role: 'Demo user', initials: 'DU', icon: Compass },
   { to: '/citizen', label: 'Citizen', role: 'Citizen', initials: 'CI', icon: Camera },
+  { to: '/govt', label: 'BBMP Govt', role: 'BBMP officer', initials: 'BB', icon: Landmark },
   { to: '/contractor', label: 'Contractor', role: 'Contractor', initials: 'CO', icon: HardHat },
 ];
+const routes = isAppMode ? allRoutes.filter((r) => r.to !== '/govt') : allRoutes;
 
 /** @param {{demoUser?: {label: string, initials: string}}} props */
 export function TopNav({ demoUser }) {
